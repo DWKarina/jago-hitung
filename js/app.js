@@ -3,7 +3,7 @@
    Semua progres disimpan di localStorage perangkat ini.
    ========================================================= */
 (() => {
-  const { SECTIONS, makeQuestions, genKilat, shuffle, pick } = window.JH;
+  const { SECTIONS, makeQuestions, genKilat, shuffle, pick, HOLIDAY } = window.JH;
   const KEY = 'jagohitung_v1';
   const LESSON_LEN = 8, EXAM_LEN = 12, LESSONS_PER_LEVEL = 2, MAX_LEVEL = 3, HEARTS = 5, BLITZ_SECS = 60;
 
@@ -13,13 +13,18 @@
     today: { date: null, xp: 0, goalDone: false }, history: {},
     progress: {}, exams: {}, lessonsDone: 0, perfect: 0, bestCombo: 0, blitzBest: 0,
     owned: [], hat: null, badges: {}, sectionIdx: 0,
+    holiday: { puzzle: {}, drill: {}, mission: {} },
   };
 
   /* ---------------- Penyimpanan ---------------- */
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (raw && typeof raw === 'object') return { ...structuredClone(DEFAULT), ...raw };
+      if (raw && typeof raw === 'object') {
+        const s = { ...structuredClone(DEFAULT), ...raw };
+        s.holiday = { ...structuredClone(DEFAULT.holiday), ...(raw.holiday || {}) };
+        return s;
+      }
     } catch (e) { /* abaikan */ }
     return structuredClone(DEFAULT);
   }
@@ -105,6 +110,7 @@
     { id: 'master', e: '👑', n: 'Master Topik', d: 'Kuasai 1 topik (level 3)', ok: (s) => Object.values(s.progress).some((v) => v >= 6) },
     { id: 'exam', e: '🏆', n: 'Juara Bagian', d: 'Lulus 1 Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= 1 },
     { id: 'allexam', e: '🥇', n: 'Calon Olimpiade', d: 'Lulus semua Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= SECTIONS.length },
+    { id: 'holiday', e: '🏖️', n: 'Juara Liburan', d: 'Selesaikan 15 hari Program Liburan', ok: (s) => Object.keys(s.holiday?.puzzle || {}).length >= 15 },
   ];
   function checkBadges() {
     let delay = 1800;
@@ -235,9 +241,12 @@
   let result = null;   // layar hasil
   let blitz = null;    // latihan kilat
   let blitzTimer = null;
+  let holiDay = null;  // hari liburan yang sedang dibuka (1..15)
+  let drill = null;    // latihan Kali Kilat
+  let drillTimer = null;
 
   /* ---------------- Kerangka halaman ---------------- */
-  const NAV = [['learn', '🏠', 'Belajar'], ['blitz', '⏱️', 'Kilat'], ['shop', '🛍️', 'Toko'], ['profile', '😊', 'Profil']];
+  const NAV = [['learn', '🏠', 'Belajar'], ['liburan', '🏖️', 'Liburan'], ['blitz', '⏱️', 'Kilat'], ['shop', '🛍️', 'Toko'], ['profile', '😊', 'Profil']];
   const navItems = () => NAV.map(([id, ic, lab]) => `<button class="nav-item ${view === id ? 'active' : ''}" data-act="nav" data-id="${id}"><span class="ico">${ic}</span><span class="lab">${lab}</span></button>`).join('');
   const statsHTML = () => `
     <div class="stat fire ${S.lastDay === dayKey() ? '' : 'off'}" title="Runtunan hari"><span class="e">🔥</span>${S.streak}</div>
@@ -255,6 +264,7 @@
       <nav class="sidebar"><div class="logo"><span>🧮</span>Jago Hitung</div>${navItems()}</nav>
       <main class="main"><div class="mobile-top stats">${statsHTML()}</div>${content}</main>
       <aside class="rightbar"><div class="stats">${statsHTML()}</div>${goalCard()}
+        <div class="card"><h3>Program Liburan 🏖️</h3><p class="muted" style="margin:0 0 12px">3 minggu · 15 hari latihan. Sudah selesai: <b>${Object.keys(S.holiday.puzzle).length}/15</b> hari.</p><button class="btn blue block" data-act="nav" data-id="liburan">Buka</button></div>
         <div class="card"><h3>Latihan Kilat ⏱️</h3><p class="muted" style="margin:0 0 12px">Jawab sebanyak mungkin soal hitung dalam ${BLITZ_SECS} detik! Rekor: <b>${S.blitzBest}</b></p><button class="btn yellow block" data-act="nav" data-id="blitz">Main</button></div>
         <div class="card"><h3>Persiapan Olimpiade 🏆</h3><p class="muted" style="margin:0">Materi mengikuti Silabus OSN SD: Bilangan, Aritmatika, Geometri, Statistika & Pengukuran, dan Kombinatorik.</p></div>
       </aside></div><nav class="bottom-nav">${navItems()}</nav>`;
@@ -334,10 +344,14 @@
     scrollTo(0, 0);
   }
 
+  const TIER = {
+    stretch: ' <span class="tier s">💪 Agak sulit · A bit harder</span>',
+    challenge: ' <span class="tier c">⭐ Tantangan · Challenge!</span>',
+  };
   const PRAISE = ['Hebat!', 'Luar biasa!', 'Mantap!', 'Keren!', 'Pintar sekali!', 'Betul!', 'Jenius!', 'Wah, hebat!'];
 
   function renderLesson() {
-    const L = lesson, q = L.qs[L.idx], sec = SECTIONS[L.si];
+    const L = lesson, q = L.qs[L.idx], sec = L.holiday ? L.sec : SECTIONS[L.si];
     const pct = L.state === 'ask' ? (L.solved / L.total) * 100 : (Math.min(L.solved, L.total) / L.total) * 100;
     const mood = L.state === 'right' ? 'happy' : L.state === 'wrong' ? 'sad' : 'think';
     let answer;
@@ -372,9 +386,9 @@
       <div class="lesson-top"><button class="x-btn" data-act="quit" aria-label="Keluar">✕</button>
         <div class="bar"><div style="width:${pct}%"></div></div>
         <div class="combo-badge">${L.combo >= 3 ? `🔥 ${L.combo}` : ''}</div>
-        <div class="hearts"><span class="e">❤️</span>${L.hearts}</div></div>
+        <div class="hearts">${L.holiday ? '<span class="e">🌴</span>' : `<span class="e">❤️</span>${L.hearts}`}</div></div>
       <div class="lesson-body">
-        <div class="q-kicker">${L.icon} ${esc(L.title)}${L.level ? ` · Level ${L.level}` : ''}${q._retry ? ' · <span style="color:var(--orange)">Coba lagi!</span>' : ''}</div>
+        <div class="q-kicker">${L.icon} ${esc(L.title)}${L.level ? ` · Level ${L.level}` : ''}${q._retry ? ' · <span style="color:var(--orange)">Coba lagi!</span>' : ''}${TIER[q.tier] || ''}</div>
         <div class="q-head">${mascot(92, mood, L.anim)}<div class="bubble">${q.q}</div></div>
         ${q.visual ? `<div class="visual">${q.visual}</div>` : ''}
         ${q.hint ? `<div class="hint">💡 ${q.hint}</div>` : ''}
@@ -405,7 +419,7 @@
     } else {
       L.combo = 0;
       L.mistakes++;
-      L.hearts--;
+      if (!L.holiday) L.hearts--;
       L.state = 'wrong';
       L.anim = 'shake';
       if (!q._retry) L.qs.push({ ...q, _retry: true });
@@ -425,7 +439,9 @@
   }
 
   function finishLesson(success) {
-    const L = lesson, sec = SECTIONS[L.si];
+    const L = lesson;
+    if (L.holiday) return finishHolidayPuzzle(L);
+    const sec = SECTIONS[L.si];
     const secs = Math.round((Date.now() - L.start) / 1000);
     const acc = Math.round((L.firstTry / L.total) * 100);
     if (!success) {
@@ -477,7 +493,8 @@
         <div class="res-card" style="--c:var(--blue)"><div class="t">Permata</div><div class="v">💎 +${r.gems}</div></div>
       </div>
       <p class="muted" style="margin:0">⏱️ Waktu: ${mm}:${ss}</p>
-      <div class="check-bar"><div class="check-inner"><div></div><button class="btn" data-act="home">Lanjut</button></div></div></div>`;
+      ${r.wrongList || ''}
+      <div class="check-bar"><div class="check-inner"><div></div><button class="btn" data-act="${r.holiday ? 'hhome' : 'home'}">Lanjut</button></div></div></div>`;
   }
 
   /* ---------------- Latihan Kilat ---------------- */
@@ -563,6 +580,192 @@
       <button class="btn yellow" style="min-width:240px;font-size:18px" data-act="blitzstart">Mulai!</button></div>`);
   }
 
+  /* ---------------- Program Liburan (3 minggu) ---------------- */
+  const H = HOLIDAY;
+  const hUnlocked = (n) => S.unlockAll || n === 1 || !!S.holiday.puzzle[n - 1];
+  const hStatus = (n) => ({ drill: !!S.holiday.drill[n], puzzle: !!S.holiday.puzzle[n], mission: !!S.holiday.mission[n] });
+  const hDone = (n) => { const s = hStatus(n); return s.drill && s.puzzle; };
+
+  function viewHoliday() {
+    const doneDays = Array.from({ length: H.DAYS }, (_, i) => i + 1).filter(hDone).length;
+    const weeks = H.WEEKS.map((W) => {
+      const tiles = [1, 2, 3, 4, 5].map((di) => {
+        const n = (W.n - 1) * 5 + di, st = hStatus(n), unl = hUnlocked(n), D = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum'][di - 1];
+        return `<button class="hday ${unl ? '' : 'locked'} ${hDone(n) ? 'done' : ''} ${di === 5 ? 'fri' : ''}" data-act="${unl ? 'hday' : ''}" data-i="${n}" ${unl ? '' : 'disabled'}>
+          <span class="hd-n">${unl ? (hDone(n) ? '✅' : n) : '🔒'}</span><span class="hd-d">${D}${di === 5 ? ' ⭐' : ''}</span>
+          <span class="hd-s"><i class="${st.drill ? 'on' : ''}">⚡</i><i class="${st.puzzle ? 'on' : ''}">🧩</i><i class="${st.mission ? 'on' : ''}">🛒</i></span></button>`;
+      }).join('');
+      return `<div class="hweek" style="--c:${W.color};--cd:${W.dark}">
+        <div class="hweek-h"><span class="ic">${W.icon}</span><div><div class="k">Minggu ${W.n} · Week ${W.n}</div><b>${W.title}</b><div class="muted small">${W.en} · ⚡ tabel ${W.tables.length > 5 ? '2–10' : W.tables.join(', ')}</div></div></div>
+        <div class="hdays">${tiles}</div></div>`;
+    }).join('');
+    return `<div class="holi-hero"><div><div class="k">Program Liburan · Holiday Plan</div><h2>3 Minggu Jago Hitung 🏖️</h2>
+        <p>Setiap hari: ⚡ Kali Kilat · 🧩 10 teka-teki · 🛒 Misi matematika</p>
+        <div class="bar" style="background:rgba(255,255,255,.35)"><div style="width:${(doneDays / H.DAYS) * 100}%;background:#fff"></div></div>
+        <div style="margin-top:6px;font-size:14px">${doneDays} / ${H.DAYS} hari selesai</div></div>${mascot(96, 'happy', 'bounce')}</div>
+      ${weeks}
+      <div class="card" style="margin-top:18px"><h3>🖨️ Lembar kerja A4 (untuk orang tua)</h3>
+        <p class="muted" style="margin:0 0 12px">Soal di kertas <b>sama persis</b> dengan soal di aplikasi untuk hari itu, lengkap dengan kunci jawaban.</p>
+        <a class="btn white" href="worksheet.html?day=all" target="_blank" rel="noopener">Cetak semua 15 hari</a></div>
+      <p class="muted small" style="margin-top:14px">Tips: 45–60 menit per hari sudah cukup. Sabtu & Minggu: main game matematika saja. Hari berikutnya terbuka setelah teka-teki hari ini selesai.</p>`;
+  }
+
+  function viewHoliDay() {
+    const D = H.getDay(holiDay), W = D.W, st = hStatus(D.n), dr = S.holiday.drill[D.n], pz = S.holiday.puzzle[D.n];
+    const slow = dr && dr.slow && dr.slow.length ? `<div class="chips">${dr.slow.map((f) => `<span>${f}</span>`).join('')}</div>` : '';
+    return `<div style="--sec:${W.color};--sec-d:${W.dark}">
+      <button class="btn ghost" data-act="hback" style="padding:6px 0">← Semua hari</button>
+      <div class="sec-banner" style="position:static"><div><div class="k">Minggu ${W.n} · Hari ${D.n} · ${D.dayName}</div><h2>${W.title}</h2><p>${W.en}</p></div><div class="icon">${D.friday ? '⭐' : W.icon}</div></div>
+      ${D.friday ? `<div class="card fri-card">⭐ <b>Hari Tantangan! · Challenge Day!</b> Ada 3 soal tantangan hari ini. Mencoba saja sudah hebat! Bonus 💎 20.</div>` : ''}
+      <div class="card word-card"><div class="muted small">KATA HARI INI · WORD OF THE DAY</div><div class="word"><b>${D.word[0]}</b> = <i>${D.word[1]}</i></div></div>
+      <div class="act-card ${st.drill ? 'done' : ''}"><div class="ac-ic">⚡</div><div class="ac-body"><h3>1. Kali Kilat <span class="muted small">· Speed drill</span></h3>
+        <p class="muted">${D.facts.length} soal perkalian (tabel ${W.tables.length > 5 ? '2–10' : W.tables.join(', ')}). Target: kurang dari <b>${D.target} detik</b> per soal.</p>
+        ${dr ? `<p class="small">🏅 Terbaik: <b>${fmtTime(dr.best)}</b> (${dr.bestAvg.toFixed(1)} dtk/soal)${dr.slow?.length ? ' · Masih lambat:' : ' · Semua cepat! 🎉'}</p>${slow}` : ''}</div>
+        <button class="btn yellow" data-act="hdrill" data-i="${D.n}">${st.drill ? 'Lagi' : 'Mulai'}</button></div>
+      <div class="act-card ${st.puzzle ? 'done' : ''}"><div class="ac-ic">🧩</div><div class="ac-body"><h3>2. Teka-teki <span class="muted small">· Puzzles</span></h3>
+        <p class="muted">10 soal: ${D.friday ? '5 mudah, 2 agak sulit, 3 tantangan' : '7 mudah, 2 agak sulit, 1 tantangan'}. Bahasa Indonesia & English.</p>
+        ${pz ? `<p class="small">🏅 Akurasi terbaik: <b>${pz.acc}%</b></p>` : ''}</div>
+        <button class="btn" data-act="hpuzzle" data-i="${D.n}">${st.puzzle ? 'Lagi' : 'Mulai'}</button></div>
+      <div class="act-card ${st.mission ? 'done' : ''}"><div class="ac-ic">🛒</div><div class="ac-body"><h3>3. Misi Matematika <span class="muted small">· Math mission</span></h3>
+        <p>${D.mission[0]}</p><p class="muted"><i>${D.mission[1]}</i></p></div>
+        <button class="btn blue" data-act="hmission" data-i="${D.n}" ${st.mission ? 'disabled' : ''}>${st.mission ? 'Selesai ✓' : 'Sudah!'}</button></div>
+      <a class="btn white block" style="margin-top:16px" href="worksheet.html?day=${D.n}" target="_blank" rel="noopener">🖨️ Cetak lembar kerja hari ${D.n} (A4)</a>
+      ${D.n < H.DAYS && hUnlocked(D.n + 1) ? `<div style="text-align:center;margin-top:14px"><button class="btn white" data-act="hday" data-i="${D.n + 1}">Hari ${D.n + 1} →</button></div>` : ''}
+    </div>`;
+  }
+
+  const fmtTime = (secs) => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, '0')}`;
+
+  function startHolidayPuzzle(n) {
+    const D = H.getDay(n);
+    lesson = {
+      holiday: n, sec: { color: D.W.color, dark: D.W.dark }, friday: D.friday,
+      si: 0, ui: null, title: `Hari ${n} · Teka-teki`, icon: '🧩', level: null,
+      qs: D.questions.map((q) => ({ ...q })), total: D.questions.length, idx: 0, solved: 0,
+      hearts: HEARTS, mistakes: 0, firstTry: 0, combo: 0, maxCombo: 0, start: Date.now(),
+      state: 'ask', sel: null, input: '', anim: '', praise: '', wrong: [],
+    };
+    render();
+    scrollTo(0, 0);
+  }
+
+  function finishHolidayPuzzle(L) {
+    const n = L.holiday, secs = Math.round((Date.now() - L.start) / 1000);
+    const acc = Math.round((L.firstTry / L.total) * 100), perfect = L.mistakes === 0;
+    const first = !S.holiday.puzzle[n];
+    const xp = 15 + (perfect ? 5 : 0), gems = 10 + (perfect ? 5 : 0) + (L.friday && first ? 20 : 0);
+    S.holiday.puzzle[n] = { acc: Math.max(acc, S.holiday.puzzle[n]?.acc || 0), date: dayKey() };
+    S.lessonsDone++;
+    if (perfect) S.perfect++;
+    S.bestCombo = Math.max(S.bestCombo, L.maxCombo);
+    S.gems += gems;
+    addXP(xp);
+    checkBadges();
+    const missed = L.qs.filter((q) => q._retry);
+    const wrongList = missed.length
+      ? `<div class="card" style="max-width:440px;text-align:left"><h3>Perlu dilatih lagi · Needs more practice</h3><p class="muted small" style="margin:0">Soal yang tadi salah dulu: ${missed.length}. Tidak apa-apa, ini bagian dari belajar! 💪</p></div>`
+      : '';
+    result = { success: true, holiday: n, xp, gems, acc, secs, perfect, levelUp: null, isExam: false, title: L.title, wrongList };
+    lesson = null;
+    render();
+    sfx('win');
+    confetti();
+  }
+
+  function missionDone(n) {
+    if (S.holiday.mission[n]) return;
+    S.holiday.mission[n] = dayKey();
+    S.gems += 5;
+    addXP(5);
+    save();
+    sfx('win');
+    toast('🛒', 'Misi selesai! +5 💎');
+    render();
+  }
+
+  /* ---------- Kali Kilat (latihan cepat perkalian) ---------- */
+  function startDrill(n) {
+    const D = H.getDay(n);
+    drill = { n, facts: shuffle(D.facts), target: D.target, i: 0, input: '', t0: Date.now(), tq: Date.now(), times: [], missed: new Set(), flash: '', over: false };
+    clearInterval(drillTimer);
+    drillTimer = setInterval(() => {
+      if (!drill || drill.over) return clearInterval(drillTimer);
+      const el = document.getElementById('dtimer');
+      if (el) el.textContent = fmtTime((Date.now() - drill.t0) / 1000);
+    }, 500);
+    render();
+  }
+  function drillKey(k) {
+    const d = drill;
+    if (!d || d.over) return;
+    if (k === 'del') d.input = d.input.slice(0, -1);
+    else if (k === 'C') d.input = '';
+    else if (d.input.length < 3) d.input += k;
+    const f = d.facts[d.i], ans = String(f.ans);
+    if (d.input === ans) {
+      d.times.push({ f, secs: (Date.now() - d.tq) / 1000 });
+      sfx('ok');
+      d.i++; d.input = ''; d.flash = 'right'; d.tq = Date.now();
+      if (d.i >= d.facts.length) return endDrill();
+    } else if (!ans.startsWith(d.input)) {
+      sfx('bad');
+      d.missed.add(`${f.a} × ${f.b}`);
+      d.flash = 'wrong'; d.input = '';
+    } else d.flash = '';
+    render();
+  }
+  function endDrill() {
+    clearInterval(drillTimer);
+    const d = drill;
+    d.over = true;
+    d.secs = (Date.now() - d.t0) / 1000;
+    d.avg = d.secs / d.facts.length;
+    const slow = new Set(d.missed);
+    for (const t of d.times) if (t.secs > d.target) slow.add(`${t.f.a} × ${t.f.b}`);
+    d.slow = [...slow];
+    const prev = S.holiday.drill[d.n];
+    d.record = !prev || d.secs < prev.best;
+    S.holiday.drill[d.n] = {
+      best: prev ? Math.min(prev.best, d.secs) : d.secs,
+      bestAvg: prev ? Math.min(prev.bestAvg, d.avg) : d.avg,
+      slow: d.slow, date: dayKey(),
+    };
+    S.gems += 5;
+    addXP(10);
+    checkBadges();
+    sfx('win');
+    if (d.avg <= d.target) confetti();
+    render();
+  }
+  function viewDrill() {
+    const d = drill;
+    if (!d.over) {
+      const f = d.facts[d.i];
+      return `<div class="lesson" style="--sec:#ffc800;--sec-d:#e5a800"><div class="lesson-top"><button class="x-btn" data-act="dquit" aria-label="Keluar">✕</button>
+        <div class="bar"><div style="width:${(d.i / d.facts.length) * 100}%;background:var(--yellow)"></div></div>
+        <span id="dtimer" class="timer" style="font-size:26px">${fmtTime((Date.now() - d.t0) / 1000)}</span></div>
+        <div class="lesson-body" style="padding-bottom:60px">
+          <div class="q-kicker" style="color:var(--yellow-d)">⚡ Kali Kilat · Hari ${d.n} · ${d.i + 1} / ${d.facts.length}</div>
+          <div class="q-head">${mascot(80, d.flash === 'wrong' ? 'sad' : 'happy', d.flash === 'right' ? 'jump' : d.flash === 'wrong' ? 'shake' : '')}<div class="bubble"><div class="eq">${f.a} × ${f.b} = ?</div></div></div>
+          <div class="answer-box ${d.input ? '' : 'empty'} ${d.flash === 'wrong' ? 'wrong' : ''}">${d.input || 'Ketik jawabanmu'}<span class="caret"></span></div>
+          <div class="numpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => `<button class="key" data-act="dkey" data-id="${x}">${x}</button>`).join('')}
+          <button class="key del" data-act="dkey" data-id="C">C</button><button class="key" data-act="dkey" data-id="0">0</button><button class="key del" data-act="dkey" data-id="del">⌫</button></div>
+          <p class="hint">Jawaban langsung diperiksa saat diketik. Target: &lt; ${d.target} detik per soal.</p>
+        </div></div>`;
+    }
+    const good = d.avg <= d.target;
+    return shell(`<div class="blitz">${mascot(140, 'happy', 'bounce')}
+      <h1 style="font-size:30px;color:var(--orange)">${good ? 'Super cepat! ⚡' : 'Selesai! 👏'}</h1>
+      <div class="res-cards">
+        <div class="res-card" style="--c:var(--orange)"><div class="t">Waktu</div><div class="v">⏱️ ${fmtTime(d.secs)}</div></div>
+        <div class="res-card" style="--c:${good ? 'var(--green)' : 'var(--yellow)'}"><div class="t">Per soal</div><div class="v">${d.avg.toFixed(1)} dtk</div></div>
+        <div class="res-card" style="--c:var(--blue)"><div class="t">Permata</div><div class="v">💎 +5</div></div>
+      </div>
+      <p class="muted" style="margin:0">Target: ${d.target} detik per soal${d.record ? ' · 🎉 Rekor baru hari ini!' : ''}</p>
+      ${d.slow.length ? `<div class="card" style="width:100%"><h3>Latih lagi · Practise these</h3><div class="chips">${d.slow.map((x) => `<span>${x}</span>`).join('')}</div></div>` : '<p style="font-size:18px">Semua soal cepat dan benar! 🌟</p>'}
+      <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn white" data-act="ddone">Selesai</button><button class="btn yellow" data-act="hdrill" data-i="${d.n}">Main lagi</button></div></div>`);
+  }
+
   /* ---------------- Toko ---------------- */
   function viewShop() {
     const items = HATS.map((h) => {
@@ -646,6 +849,8 @@
   function render() {
     if (lesson) $app.innerHTML = renderLesson();
     else if (result) $app.innerHTML = renderResult();
+    else if (drill) $app.innerHTML = viewDrill();
+    else if (view === 'liburan') $app.innerHTML = shell(holiDay ? viewHoliDay() : viewHoliday());
     else if (view === 'blitz') $app.innerHTML = viewBlitz();
     else if (view === 'shop') $app.innerHTML = viewShop();
     else if (view === 'profile') $app.innerHTML = viewProfile();
@@ -663,6 +868,8 @@
     switch (act) {
       case 'nav':
         view = id; openPop = null;
+        if (drill?.over) drill = null;
+        if (id === 'liburan') holiDay = null;
         if (id === 'blitz' && blitz?.over) blitz = null;
         render(); scrollTo(0, 0); break;
       case 'sec': S.sectionIdx = Number(i); openPop = null; save(); render(); scrollTo(0, 0); break;
@@ -686,6 +893,15 @@
       case 'blitzquit': clearInterval(blitzTimer); blitz = null; render(); break;
       case 'blitzreset': blitz = null; view = 'learn'; render(); break;
       case 'buy': buy(id); break;
+      case 'hday': holiDay = Number(i); sfx('tap'); render(); scrollTo(0, 0); break;
+      case 'hback': holiDay = null; render(); scrollTo(0, 0); break;
+      case 'hpuzzle': startHolidayPuzzle(Number(i)); break;
+      case 'hdrill': startDrill(Number(i)); break;
+      case 'hmission': missionDone(Number(i)); break;
+      case 'hhome': result = null; view = 'liburan'; render(); scrollTo(0, 0); break;
+      case 'dkey': drillKey(id); break;
+      case 'dquit': clearInterval(drillTimer); drill = null; render(); break;
+      case 'ddone': drill = null; render(); scrollTo(0, 0); break;
       case 'wear': S.hat = id || null; save(); sfx('tap'); render(); break;
       case 'reset':
         modal(`${mascot(110, 'sad')}<h2>Hapus semua progres?</h2><p class="muted" style="margin:0">XP, runtunan, permata, topi, dan kemajuan topik akan kembali ke awal. Tindakan ini tidak bisa dibatalkan.</p>
@@ -731,6 +947,11 @@
     }
     if (document.getElementById('modal')) return;
     const k = e.key;
+    if (drill && !drill.over && !lesson) {
+      if (/^[0-9]$/.test(k)) drillKey(k);
+      else if (k === 'Backspace') drillKey('del');
+      return;
+    }
     if (blitz && !blitz.over && view === 'blitz' && !lesson) {
       if (/^[0-9]$/.test(k)) blitzKey(k);
       else if (k === 'Backspace') blitzKey('del');

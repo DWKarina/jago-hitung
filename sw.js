@@ -1,11 +1,15 @@
 /* Service worker Jago Hitung: menyimpan aplikasi agar bisa dibuka tanpa internet.
    Naikkan VERSION setiap kali file aplikasi diubah. */
-const VERSION = 'jh-v2';
+const VERSION = 'jh-v3';
 const APP_FILES = [
   './',
   'index.html',
   'css/styles.css',
   'js/questions.js',
+  'js/liburan.js',
+  'worksheet.html',
+  'css/worksheet.css',
+  'js/worksheet.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

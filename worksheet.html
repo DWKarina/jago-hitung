@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jago Hitung — Lembar Kerja Liburan (A4)</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/worksheet.css" />
+</head>
+<body>
+  <div class="toolbar">
+    <b>🖨️ Lembar Kerja Liburan</b>
+    <label>Hari <select id="day"></select></label>
+    <label><input type="checkbox" id="key" checked /> Kunci jawaban</label>
+    <button id="print">Cetak / Simpan PDF</button>
+    <span class="tip">Pilih kertas A4, skala 100%, centang "Background graphics".</span>
+  </div>
+  <div id="sheets"></div>
+  <script src="js/questions.js"></script>
+  <script src="js/liburan.js"></script>
+  <script src="js/worksheet.js"></script>
+</body>
+</html>
