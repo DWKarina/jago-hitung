@@ -59,15 +59,24 @@
   }
 
   function keyHTML(days) {
+    const TIER = { easy: '', stretch: ' ⭐', challenge: ' 🏆' };
+    const brief = (h) => { const t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,?!])/g, '$1').trim(); return t.length > 90 ? `${t.slice(0, 88)}…` : t; };
     const blocks = days.map((n) => {
       const D = H.getDay(n);
-      const rows = D.questions.map((q, i) => `<tr><td>${i + 1}</td><td><b>${ansText(q)}</b></td><td>${q.explain ? strip(q.explain) : ''}</td></tr>`).join('');
+      const items = D.questions.map((q, i) => {
+        const steps = q.how || (q.explain ? [strip(q.explain)] : []);
+        return `<div class="kq"><div class="kq-head"><span class="kq-n">${i + 1}${TIER[q.tier] || ''}</span>
+          <span class="kq-ans">${ansText(q)}</span></div>
+          <div class="kq-q">${brief(q.q)}</div>
+          <ol class="kq-steps">${steps.map((st) => `<li>${st}</li>`).join('')}</ol></div>`;
+      }).join('');
       const facts = D.facts.map((f) => `${f.a}×${f.b}=<b>${f.ans}</b>`).join(' · ');
       return `<div class="key-day"><h3>Hari ${n} · ${D.dayName} · Minggu ${D.week}</h3>
-        <table>${rows}</table><p class="key-facts">⚡ ${facts}</p></div>`;
+        <div class="kq-grid">${items}</div><p class="key-facts">⚡ Kali Kilat: ${facts}</p></div>`;
     }).join('');
-    return `<section class="sheet key"><header class="head"><div class="brand">🔑 Kunci Jawaban<small>Answer key · untuk orang tua</small></div></header>
-      <div class="key-grid">${blocks}</div></section>`;
+    return `<section class="sheet key"><header class="head"><div class="brand">🔑 Kunci Jawaban &amp; Cara Berpikir<small>Answer key with the thinking steps · untuk orang tua</small></div></header>
+      <p class="key-tip">Tip: kalau jawabannya salah, jangan langsung beri tahu jawabannya. Tanyakan langkah pertama saja, lalu biarkan dia mencoba lagi. ⭐ = soal agak sulit, 🏆 = tantangan.</p>
+      ${blocks}</section>`;
   }
 
   function render() {
