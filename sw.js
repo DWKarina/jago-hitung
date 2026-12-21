@@ -1,12 +1,14 @@
 /* Service worker Jago Hitung: menyimpan aplikasi agar bisa dibuka tanpa internet.
    Naikkan VERSION setiap kali file aplikasi diubah. */
-const VERSION = 'jh-v5';
+const VERSION = 'jh-v6';
 const APP_FILES = [
   './',
   'index.html',
   'css/styles.css',
   'js/questions.js',
   'js/fondasi.js',
+  'fondasi.html',
+  'js/worksheet-fondasi.js',
   'js/liburan.js',
   'worksheet.html',
   'css/worksheet.css',
@@ -19,7 +21,7 @@ const APP_FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP_FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

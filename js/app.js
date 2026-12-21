@@ -335,7 +335,8 @@
       <details class="fc-sched"><summary>📅 Jadwal 14 hari · 15–20 menit sehari</summary>
         <table>${sched}</table>
         <p class="muted small">Pakai metode <b>daftar faktor & kelipatan</b> dulu. Pohon faktor nanti saja, setelah konsepnya benar-benar paham (kelas 4).</p>
-      </details></div>`;
+      </details>
+      <a class="btn white block" style="margin-top:12px" href="fondasi.html?day=all" target="_blank" rel="noopener">🖨️ Cetak lembar kerja 14 hari (A4) + kunci jawaban</a></div>`;
   }
   function startReady() {
     const qs = FONDASI.readiness();
@@ -403,6 +404,9 @@
   };
   const PRAISE = ['Hebat!', 'Luar biasa!', 'Mantap!', 'Keren!', 'Pintar sekali!', 'Betul!', 'Jenius!', 'Wah, hebat!'];
 
+  // Langkah penjelasan: q.how (daftar langkah) atau penjelasan singkat
+  const stepsOf = (q) => (Array.isArray(q.how) && q.how.length ? q.how : q.explain ? [q.explain] : []);
+
   function renderLesson() {
     const L = lesson, q = L.qs[L.idx], sec = L.holiday ? L.sec : SECTIONS[L.si];
     const pct = L.state === 'ask' ? (L.solved / L.total) * 100 : (Math.min(L.solved, L.total) / L.total) * 100;
@@ -419,9 +423,14 @@
     } else {
       const cls = L.state === 'right' ? 'right' : L.state === 'wrong' ? 'wrong' : '';
       answer = `<div class="answer-box ${L.input ? '' : 'empty'} ${cls}">${L.input ? esc(L.input) : 'Ketik jawabanmu'}${L.state === 'ask' ? '<span class="caret"></span>' : ''}</div>
-        <div class="numpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button class="key" data-act="key" data-id="${d}">${d}</button>`).join('')}
-        <button class="key del" data-act="key" data-id="C">C</button><button class="key" data-act="key" data-id="0">0</button><button class="key del" data-act="key" data-id="del">⌫</button></div>`;
+        ${L.state !== 'ask' ? '' : `<div class="numpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button class="key" data-act="key" data-id="${d}">${d}</button>`).join('')}
+        <button class="key del" data-act="key" data-id="C">C</button><button class="key" data-act="key" data-id="0">0</button><button class="key del" data-act="key" data-id="del">⌫</button></div>`}`;
     }
+    const steps = stepsOf(q);
+    const stepsHTML = L.state === 'ask' || !steps.length ? ''
+      : `<details class="steps ${L.state}" ${L.state === 'wrong' ? 'open' : ''}><summary>📖 ${L.state === 'wrong' ? 'Cara mengerjakan, langkah demi langkah' : 'Lihat cara mengerjakan'}</summary>
+        <ol>${steps.map((st) => `<li>${st}</li>`).join('')}</ol>
+        <div class="steps-ans">Jawaban: <b>${q.kind === 'choice' ? q.answer : q.answer.toLocaleString('id-ID')}</b></div></details>`;
     const ready = q.kind === 'choice' ? L.sel !== null : L.input.length > 0;
     let bar;
     if (L.state === 'ask') {
@@ -432,7 +441,7 @@
         <button class="btn" data-act="next">Lanjut</button></div></div>`;
     } else {
       bar = `<div class="check-bar wrong"><div class="check-inner"><div class="fb"><div class="ic">💡</div><div><h3>Jawaban benar: ${q.kind === 'choice' ? q.answer : q.answer.toLocaleString('id-ID')}</h3>
-        <div class="ex">${q.explain || 'Tidak apa-apa, soal ini akan muncul lagi nanti!'}</div></div></div>
+        <div class="ex">${steps.length ? 'Baca langkah-langkahnya di atas ☝️ Soal ini akan muncul lagi nanti.' : q.explain || 'Tidak apa-apa, soal ini akan muncul lagi nanti!'}</div></div></div>
         <button class="btn red" data-act="next">Lanjut</button></div></div>`;
     }
     return `<div class="lesson" style="--sec:${sec.color};--sec-d:${sec.dark}">
@@ -446,6 +455,7 @@
         ${q.visual ? `<div class="visual">${q.visual}</div>` : ''}
         ${q.hint ? `<div class="hint">💡 ${q.hint}</div>` : ''}
         ${answer}
+        ${stepsHTML}
       </div>${bar}</div>`;
   }
 
@@ -479,6 +489,7 @@
       sfx('bad');
     }
     render();
+    if (!ok) setTimeout(() => document.querySelector('.steps')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
   }
 
   function nextQ() {

@@ -26,11 +26,12 @@
 
   /* ---------- 1. Perkalian acak 1–10 ---------- */
   function kaliFact(a, b) {
-    return inp(eq(`${a} × ${b} = ?`), a * b, { explain: `Hitung loncat ${a} sebanyak ${b} kali: ${list(mults(a, b))}.` });
+    return inp(eq(`${a} × ${b} = ?`), a * b, { explain: `Hitung loncat ${b} sebanyak ${a} kali: ${list(mults(b, a))}.`, how: stepsMul(a, b) });
   }
   function kaliMissing(a, b, left) {
     return inp(eq(left ? `${BOX} × ${a} = ${a * b}` : `${a} × ${BOX} = ${a * b}`), b, {
       explain: `Pikirkan perkalian ${a}: ${a} × ${b} = ${a * b}. Jadi kotak = ${b}.`,
+      how: [`Pikirkan perkalian ${a}: ${a} × berapa = ${a * b}?`, `Hitung loncat ${a}: ${list(mults(a, b))} → ${b} loncatan.`, `${a} × ${b} = ${a * b}, jadi kotak = ${b}.`, `(Sama dengan ${a * b} ÷ ${a} = ${b}.)`],
     });
   }
   function genKaliAcak(l) {
@@ -46,7 +47,7 @@
       if (x >= 1 && y >= 1 && x * y !== a * b && !set.has(s)) { set.add(s); opts.push(s); }
       if (opts.length === 4) break;
     }
-    return ch(`Mana yang hasilnya <b>${a * b}</b>?`, opts, good, { explain: `${a} × ${b} = ${a * b}.` });
+    return ch(`Mana yang hasilnya <b>${a * b}</b>?`, opts, good, { explain: `${a} × ${b} = ${a * b}.`, how: ['Hitung setiap pilihan:', ...opts.map((o) => { const [x, y] = o.split(' × ').map(Number); return `${o} = ${x * y}${x * y === a * b ? ' ✓' : ''}`; }), `Yang hasilnya ${a * b}: ${good}.`] });
   }
 
   /* ---------- 2. Pembagian (habis & bersisa) ---------- */
@@ -57,26 +58,26 @@
     });
   }
   function bagiFact(a, q) {
-    return inp(eq(`${a * q} ÷ ${a} = ?`), q, { explain: `Pembagian adalah kebalikan perkalian. Cari ${a} × ? = ${a * q} → ${a} × ${q} = ${a * q}. Jadi ${q}.` });
+    return inp(eq(`${a * q} ÷ ${a} = ?`), q, { how: stepsDiv(a * q, a), explain: `Pembagian adalah kebalikan perkalian. Cari ${a} × ? = ${a * q} → ${a} × ${q} = ${a * q}. Jadi ${q}.` });
   }
   function genBagiDasar(l) {
     const a = pick(l === 1 ? [2, 3, 4, 5, 10] : range(2, 9)), q = R(2, l === 1 ? 6 : 10), c = a * q, s = R(1, a - 1);
     const t = R(0, l === 1 ? 2 : l === 2 ? 4 : 5);
     if (t === 0)
       return inp(`Karena <b>${a} × ${q} = ${c}</b>, maka:${eq(`${c} ÷ ${a} = ?`)}`, q, {
-        explain: `Pembagian adalah kebalikan perkalian: ${a} × ${q} = ${c} ↔ ${c} ÷ ${a} = ${q}.`,
+        explain: `Pembagian adalah kebalikan perkalian. Dari ${a} × ${q} = ${c}, kita tahu ${c} dibagi ${a} hasilnya ${q}. Jadi ${c} ÷ ${a} = ${q}.`,
       });
     if (t === 1) return bagiFact(a, q);
     if (t === 2) return habisDibagi(chance(0.5) ? c : c + s, a);
     if (t === 3)
-      return inp(`${eq(`${c + s} ÷ ${a} = ${q} sisa ?`)}`, s, { explain: `${a} × ${q} = ${c}. Sisanya ${c + s} − ${c} = ${s}.` });
+      return inp(`${eq(`${c + s} ÷ ${a} = ${q} sisa ?`)}`, s, { explain: `Cari perkalian ${a} terdekat yang tidak lebih dari ${c + s}: ${a} × ${q} = ${c}. Sisanya ${c + s} − ${c} = ${s}.` });
     const [nm, e] = item();
     if (t === 4)
       return inp(`${e} Ada <b>${c} ${nm}</b> dibagi sama banyak kepada <b>${a} anak</b>. Setiap anak mendapat berapa?`, q, {
-        explain: `${c} ÷ ${a} = ? → ${a} × ${q} = ${c}. Setiap anak mendapat ${q}.`,
+        explain: `Dibagi sama banyak, jadi pakai pembagian: ${c} ÷ ${a}. Pikirkan: ${a} × berapa = ${c}? ${a} × ${q} = ${c}. Jadi setiap anak mendapat ${q}.`,
       });
     return inp(`${e} Ada <b>${c + s} ${nm}</b> dibagi sama banyak kepada <b>${a} anak</b>. Setiap anak mendapat ${q}. Berapa <b>sisanya</b>?`, s, {
-      explain: `${a} anak × ${q} = ${c} terbagi. Sisa: ${c + s} − ${c} = ${s}.`,
+      explain: `Setiap anak mendapat ${q}, jadi yang terbagi: ${a} anak × ${q} = ${c}. Sisa = semua − yang terbagi: ${c + s} − ${c} = ${s}. Cek: sisa ${s} lebih kecil dari ${a}, jadi tidak bisa dibagi lagi.`,
     });
   }
 
@@ -294,26 +295,69 @@
       { ...habisDibagi(n4[0], n4[1]), skill: 'Habis dibagi', unit: 1 },
       { ...limaKelipatan(R(3, 6)), skill: 'Kelipatan', unit: 2 },
       { ...semuaFaktor(pick([10, 12, 15, 18, 20])), skill: 'Faktor', unit: 3 },
-    ];
+    ].map((q) => (q.how ? q : { ...q, how: toSteps(q.explain) }));
   }
+
+  // Soal tanpa q.how: pecah penjelasan menjadi langkah per kalimat
+  const toSteps = (ex) => String(ex || '').split(/\.\s+(?=[A-Z0-9("'(]|<b>|Kata|Yang|Jadi|Cek)/).map((t, i, arr) => (i < arr.length - 1 ? `${t}.` : t)).filter((t) => t.trim());
+  const withHow = (gen) => (l) => { const q = gen(l); if (!q.how && q.explain) q.how = toSteps(q.explain); return q; };
 
   const SECTION = {
     id: 'fondasi', title: 'Fondasi FPB & KPK', desc: 'Kali → bagi → kelipatan → faktor → prima → FPB & KPK', icon: '🧱', color: '#00b8a9', dark: '#00968a',
     units: [
-      { id: 'f_kali', title: 'Perkalian Acak 1–10', icon: '✖️', gen: genKaliAcak },
-      { id: 'f_bagi', title: 'Pembagian', icon: '➗', gen: genBagiDasar },
-      { id: 'f_kelipatan', title: 'Kelipatan', icon: '🦘', gen: genKelipatan },
-      { id: 'f_faktor', title: 'Faktor', icon: '🧩', gen: genFaktorDasar },
-      { id: 'f_prima', title: 'Bilangan Prima', icon: '💎', gen: genPrimaDasar },
-      { id: 'f_fsama', title: 'Faktor Persekutuan', icon: '🤝', gen: genFaktorSama },
-      { id: 'f_ksama', title: 'Kelipatan Persekutuan', icon: '🔔', gen: genKelipatanSama },
-      { id: 'f_fpbkpk', title: 'FPB & KPK', icon: '🏅', gen: genFpbKpk },
-      { id: 'f_cerita', title: 'Soal Cerita FPB & KPK', icon: '📖', gen: genCeritaFK },
+      { id: 'f_kali', title: 'Perkalian Acak 1–10', icon: '✖️', gen: withHow(genKaliAcak) },
+      { id: 'f_bagi', title: 'Pembagian', icon: '➗', gen: withHow(genBagiDasar) },
+      { id: 'f_kelipatan', title: 'Kelipatan', icon: '🦘', gen: withHow(genKelipatan) },
+      { id: 'f_faktor', title: 'Faktor', icon: '🧩', gen: withHow(genFaktorDasar) },
+      { id: 'f_prima', title: 'Bilangan Prima', icon: '💎', gen: withHow(genPrimaDasar) },
+      { id: 'f_fsama', title: 'Faktor Persekutuan', icon: '🤝', gen: withHow(genFaktorSama) },
+      { id: 'f_ksama', title: 'Kelipatan Persekutuan', icon: '🔔', gen: withHow(genKelipatanSama) },
+      { id: 'f_fpbkpk', title: 'FPB & KPK', icon: '🏅', gen: withHow(genFpbKpk) },
+      { id: 'f_cerita', title: 'Soal Cerita FPB & KPK', icon: '📖', gen: withHow(genCeritaFK) },
     ],
   };
   // Jadwal 14 hari: [hari, indeks topik]
   const SCHEDULE = [['1–3', 0], ['4–5', 1], ['6–7', 2], ['8–9', 3], ['10', 4], ['11', 5], ['12', 6], ['13', 7], ['14', 8]];
 
+  /* ---------- Lembar kerja 14 hari (soal tetap dari seed) ---------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function withSeed(seed, fn) {
+    const orig = Math.random;
+    Math.random = mulberry32(seed);
+    try { return fn(); } finally { Math.random = orig; }
+  }
+  // [topik, level 5 soal pertama, level 3 soal berikutnya]
+  const DAYPLAN = [null, [0, 1, 2], [0, 2, 2], [0, 2, 3], [1, 1, 2], [1, 2, 3], [2, 1, 2], [2, 2, 3], [3, 1, 2], [3, 2, 3], [4, 1, 3], [5, 1, 2], [6, 1, 2], [7, 1, 3], [8, 1, 3]];
+  const DAYS = 14;
+  function getDay(n) {
+    if (n === 0) return withSeed(4242, () => ({ n: 0, title: 'Tes Kesiapan', icon: '📝', questions: readiness().map((q) => ({ ...q, tier: 'easy' })), facts: [] }));
+    const [ui, l1, l2] = DAYPLAN[n], u = SECTION.units[ui];
+    return withSeed(n * 7919 + 101, () => {
+      const facts = Array.from({ length: 20 }, () => { const a = R(2, 10), b = R(2, 10); return { a, b, ans: a * b }; });
+      const qs = [], seen = new Set();
+      const add = (gen, lvl, tier) => {
+        let q, g = 0;
+        do q = gen(lvl); while (seen.has(q.q) && g++ < 30);
+        seen.add(q.q);
+        qs.push({ ...q, tier });
+      };
+      for (let i = 0; i < 8; i++) add(u.gen, i < 5 ? l1 : l2, i < 5 ? 'easy' : 'stretch');
+      for (let i = 0; i < 2; i++) {
+        const prev = ui > 0 ? SECTION.units[R(0, ui - 1)] : u;
+        add(prev.gen, ui > 0 ? 2 : 3, ui > 0 ? 'review' : 'stretch');
+      }
+      const day = SCHEDULE.find(([d]) => { const [x, y] = d.split('–').map(Number); return n >= x && n <= (y || x); });
+      return { n, title: u.title, icon: u.icon, unit: ui, range: day ? day[0] : String(n), facts, questions: qs };
+    });
+  }
+
   SECTIONS.splice(1, 0, SECTION); // sesudah Aritmatika
-  window.JH.FONDASI = { SECTION, SCHEDULE, readiness };
+  window.JH.FONDASI = { SECTION, SCHEDULE, readiness, getDay, DAYS };
 })();
