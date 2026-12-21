@@ -384,6 +384,19 @@ h1, h2, h3 { margin: 0; font-weight: 900; }
   .hday .hd-n { font-size: 20px; }
 }
 
+/* ---------- Fondasi FPB & KPK ---------- */
+.fondasi-card { margin: 14px 0 6px; }
+.fondasi-card h3 { margin: 0 0 4px; }
+.fc-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.fc-row .btn { flex-shrink: 0; }
+.fc-sched { margin-top: 12px; }
+.fc-sched summary { cursor: pointer; font-weight: 800; color: var(--sec-d, #00968a); }
+.fc-sched table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+.fc-sched td { padding: 6px 4px; border-top: 2px solid #f0f0f0; }
+.fc-sched td:first-child { font-weight: 800; white-space: nowrap; color: #777; width: 80px; }
+.fc-sched td:last-child { text-align: right; width: 40px; }
+.ready-list { list-style: none; padding: 0; margin: 6px 0 10px; font-weight: 700; line-height: 1.7; }
+
 /* ---------- Responsif ---------- */
 @media (max-width: 1150px) {
   .layout { grid-template-columns: 90px minmax(0, 1fr); }

@@ -3,7 +3,7 @@
    Semua progres disimpan di localStorage perangkat ini.
    ========================================================= */
 (() => {
-  const { SECTIONS, makeQuestions, genKilat, shuffle, pick, HOLIDAY } = window.JH;
+  const { SECTIONS, makeQuestions, genKilat, shuffle, pick, HOLIDAY, FONDASI } = window.JH;
   const KEY = 'jagohitung_v1';
   const LESSON_LEN = 8, EXAM_LEN = 12, LESSONS_PER_LEVEL = 2, MAX_LEVEL = 3, HEARTS = 5, BLITZ_SECS = 60;
 
@@ -13,7 +13,7 @@
     today: { date: null, xp: 0, goalDone: false }, history: {},
     progress: {}, exams: {}, lessonsDone: 0, perfect: 0, bestCombo: 0, blitzBest: 0,
     owned: [], hat: null, badges: {}, sectionIdx: 0,
-    holiday: { puzzle: {}, drill: {}, mission: {} },
+    holiday: { puzzle: {}, drill: {}, mission: {} }, ready: null,
   };
 
   /* ---------------- Penyimpanan ---------------- */
@@ -315,9 +315,62 @@
     return `<div style="--sec:${sec.color};--sec-d:${sec.dark}">
       <div class="sec-tabs">${tabs}</div>
       <div class="sec-banner"><div><div class="k">Bagian ${si + 1}</div><h2>${esc(sec.title)}</h2><p>${esc(sec.desc)}</p></div><div class="icon">${sec.icon}</div></div>
+      ${sec.id === 'fondasi' ? fondasiCard(sec) : ''}
       <div class="path">${path}</div>
       ${si < SECTIONS.length - 1 ? `<div style="text-align:center;margin-top:10px"><button class="btn white" data-act="sec" data-i="${si + 1}">Bagian berikutnya: ${SECTIONS[si + 1].icon} ${esc(SECTIONS[si + 1].title)} →</button></div>` : ''}
     </div>`;
+  }
+
+  /* ---------------- Fondasi FPB & KPK: tes kesiapan & jadwal ---------------- */
+  function fondasiCard(sec) {
+    const r = S.ready;
+    const sched = FONDASI.SCHEDULE.map(([d, ui]) => {
+      const u = sec.units[ui];
+      return `<tr><td>Hari ${d}</td><td>${u.icon} ${esc(u.title)}</td><td>${crownsOf(u) ? `👑${crownsOf(u)}` : done(u) ? '…' : ''}</td></tr>`;
+    }).join('');
+    return `<div class="card fondasi-card">
+      <div class="fc-row"><div><h3>📝 Tes Kesiapan</h3>
+        <p class="muted small" style="margin:0">6 soal untuk melihat kemampuan dasar sebelum belajar FPB & KPK.${r ? ` Terakhir: <b>${r.score}/6</b> (${r.date}).` : ''}</p></div>
+        <button class="btn" data-act="ready">${r ? 'Ulangi tes' : 'Mulai tes'}</button></div>
+      <details class="fc-sched"><summary>📅 Jadwal 14 hari · 15–20 menit sehari</summary>
+        <table>${sched}</table>
+        <p class="muted small">Pakai metode <b>daftar faktor & kelipatan</b> dulu. Pohon faktor nanti saja, setelah konsepnya benar-benar paham (kelas 4).</p>
+      </details></div>`;
+  }
+  function startReady() {
+    const qs = FONDASI.readiness();
+    lesson = {
+      ready: true, si: SECTIONS.indexOf(FONDASI.SECTION), ui: null, title: 'Tes Kesiapan', icon: '📝', level: null,
+      qs, total: qs.length, idx: 0, solved: 0,
+      hearts: HEARTS, mistakes: 0, firstTry: 0, combo: 0, maxCombo: 0, start: Date.now(),
+      state: 'ask', sel: null, input: '', anim: '', praise: '',
+    };
+    openPop = null;
+    render();
+    scrollTo(0, 0);
+  }
+  function finishReady(L) {
+    const secs = Math.round((Date.now() - L.start) / 1000);
+    const missed = new Set(L.qs.filter((q) => q._retry).map((q) => q.skill));
+    const orig = L.qs.filter((q) => !q._retry), score = orig.filter((q) => !missed.has(q.skill)).length;
+    S.ready = { score, date: dayKey(), missed: [...missed] };
+    const units = FONDASI.SECTION.units;
+    const weak = [...new Set(orig.filter((q) => missed.has(q.skill)).map((q) => q.unit))].sort((x, y) => x - y).map((i) => `${units[i].icon} ${units[i].title}`);
+    const rows = orig.map((q) => `<li>${missed.has(q.skill) ? '✗' : '✓'} ${esc(q.skill)}</li>`).join('');
+    const advice = score === 6
+      ? 'Semua dasar sudah dikuasai! 🎉 Boleh langsung mulai dari <b>Kelipatan</b> dan <b>Faktor</b>.'
+      : `Sebaiknya perkuat dulu: <b>${weak.join(', ')}</b>. Ikuti jalur dari atas, 15–20 menit sehari.`;
+    const xp = 10, gems = 5 + (score === 6 ? 5 : 0);
+    S.gems += gems;
+    addXP(xp);
+    checkBadges();
+    const wrongList = `<div class="card" style="max-width:440px;text-align:left"><h3>Kemampuan yang sudah dikuasai: ${score}/6</h3>
+      <ul class="ready-list">${rows}</ul><p class="small" style="margin:0">${advice}</p></div>`;
+    result = { success: true, heading: 'Tes Kesiapan Selesai! 📝', xp, gems, acc: Math.round((score / 6) * 100), secs, perfect: score === 6, levelUp: null, isExam: false, title: L.title, wrongList };
+    lesson = null;
+    render();
+    sfx('win');
+    if (score === 6) confetti();
   }
 
   /* ---------------- Pelajaran ---------------- */
@@ -386,7 +439,7 @@
       <div class="lesson-top"><button class="x-btn" data-act="quit" aria-label="Keluar">✕</button>
         <div class="bar"><div style="width:${pct}%"></div></div>
         <div class="combo-badge">${L.combo >= 3 ? `🔥 ${L.combo}` : ''}</div>
-        <div class="hearts">${L.holiday ? '<span class="e">🌴</span>' : `<span class="e">❤️</span>${L.hearts}`}</div></div>
+        <div class="hearts">${L.ready ? '<span class="e">📝</span>' : L.holiday ? '<span class="e">🌴</span>' : `<span class="e">❤️</span>${L.hearts}`}</div></div>
       <div class="lesson-body">
         <div class="q-kicker">${L.icon} ${esc(L.title)}${L.level ? ` · Level ${L.level}` : ''}${q._retry ? ' · <span style="color:var(--orange)">Coba lagi!</span>' : ''}${TIER[q.tier] || ''}</div>
         <div class="q-head">${mascot(92, mood, L.anim)}<div class="bubble">${q.q}</div></div>
@@ -419,7 +472,7 @@
     } else {
       L.combo = 0;
       L.mistakes++;
-      if (!L.holiday) L.hearts--;
+      if (!L.holiday && !L.ready) L.hearts--;
       L.state = 'wrong';
       L.anim = 'shake';
       if (!q._retry) L.qs.push({ ...q, _retry: true });
@@ -441,6 +494,7 @@
   function finishLesson(success) {
     const L = lesson;
     if (L.holiday) return finishHolidayPuzzle(L);
+    if (L.ready) return finishReady(L);
     const sec = SECTIONS[L.si];
     const secs = Math.round((Date.now() - L.start) / 1000);
     const acc = Math.round((L.firstTry / L.total) * 100);
@@ -485,7 +539,7 @@
     }
     const mm = Math.floor(r.secs / 60), ss = String(r.secs % 60).padStart(2, '0');
     return `<div class="result">${mascot(170, 'happy', 'bounce')}
-      <h1>${r.isExam ? 'Ujian Lulus! 🏆' : r.perfect ? 'Sempurna! 💯' : 'Pelajaran Selesai!'}</h1>
+      <h1>${r.heading ? r.heading : r.isExam ? 'Ujian Lulus! 🏆' : r.perfect ? 'Sempurna! 💯' : 'Pelajaran Selesai!'}</h1>
       ${r.levelUp ? `<div class="bubble" style="font-size:18px">👑 ${esc(r.title)} naik ke <b>mahkota ${r.levelUp}</b>!${r.levelUp < MAX_LEVEL ? ' Soal berikutnya lebih menantang!' : ' Kamu sudah menguasai topik ini!'}</div>` : ''}
       <div class="res-cards">
         <div class="res-card" style="--c:var(--yellow)"><div class="t">Total XP</div><div class="v">⚡ ${r.xp}</div></div>
@@ -885,6 +939,7 @@
         break;
       case 'quit-yes': closeModal(); lesson = null; render(); break;
       case 'modal-close': closeModal(); break;
+      case 'ready': startReady(); break;
       case 'home': result = null; view = 'learn'; render(); scrollTo(0, 0); break;
       case 'retry': result = null; startLesson(i === 'exam' ? 'exam' : Number(i)); break;
       case 'blitzstart': startBlitz(); break;

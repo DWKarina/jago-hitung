@@ -18,6 +18,14 @@ Untuk tablet/HP: unggah folder ini ke hosting statis (mis. GitHub Pages / Netlif
 Setiap topik punya 3 level (2 pelajaran per level, 8 soal per pelajaran). Soal dibuat acak, jadi selalu baru.
 Di akhir setiap bagian ada **Ujian Bagian** 🏆.
 
+## Fondasi FPB & KPK 🧱 (kelas 3, 14 hari)
+
+Bagian ke-2 di halaman Belajar. Urutannya: perkalian acak 1–10 → pembagian (habis & bersisa) → kelipatan → faktor → bilangan prima → faktor persekutuan → kelipatan persekutuan → FPB & KPK → soal cerita. FPB dan KPK dicari dengan **metode daftar** dulu; pohon faktor menyusul setelah konsepnya paham.
+
+- **Tes Kesiapan** (6 soal): perkalian, pembagian, angka hilang, habis dibagi, kelipatan, faktor. Hasilnya x/6 dan topik yang perlu diperkuat.
+- **Jadwal 14 hari** (15–20 menit sehari) tampil di kartu bagian ini.
+- Soal ada di `js/fondasi.js`.
+
 ## Program Liburan 🏖️ (3 minggu, 15 hari)
 Menu **Liburan**: setiap hari ada ⚡ Kali Kilat (latihan cepat perkalian, mencatat fakta yang masih lambat),
 🧩 10 teka-teki (7 mudah, 2 agak sulit, 1 tantangan; Jumat 3 tantangan) dalam Bahasa Indonesia & English,
