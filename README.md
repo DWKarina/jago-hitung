@@ -40,3 +40,9 @@ dan 🛒 misi matematika di dunia nyata.
 - Pengaturan orang tua (Profil): nama, target harian, suara, buka semua topik, reset
 
 Progres tersimpan di browser perangkat (localStorage).
+
+## Kali Kilat — tabel perkalian ⚡
+
+- **Tab Kilat:** pilih tabel (2–10, campur, atau 🎯 fakta yang lambat), soal × / ÷ / campur, mode *Sprint 60 detik* atau *20 soal*. Ada **Peta Tabel Perkalian** 9×9: hijau = cepat (≤ 3 detik), kuning = benar tapi lambat, merah = terakhir salah.
+- **Belajar:** kartu *Pemanasan Kali Kilat* 1 menit setiap hari (otomatis memilih fakta yang lambat).
+- **Liburan:** aktivitas ke-4 setiap hari, *Sprint 60 Detik* dengan tabel minggu itu. Kali Kilat harian juga mengisi peta.

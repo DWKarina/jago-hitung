@@ -13,7 +13,8 @@
     today: { date: null, xp: 0, goalDone: false }, history: {},
     progress: {}, exams: {}, lessonsDone: 0, perfect: 0, bestCombo: 0, blitzBest: 0,
     owned: [], hat: null, badges: {}, sectionIdx: 0,
-    holiday: { puzzle: {}, drill: {}, mission: {} }, ready: null,
+    holiday: { puzzle: {}, drill: {}, mission: {}, sprint: {} }, ready: null,
+    facts: {}, speed: { sprint: {}, set: {}, warmup: null, rounds: 0, bestSprint: 0 },
   };
 
   /* ---------------- Penyimpanan ---------------- */
@@ -23,6 +24,8 @@
       if (raw && typeof raw === 'object') {
         const s = { ...structuredClone(DEFAULT), ...raw };
         s.holiday = { ...structuredClone(DEFAULT.holiday), ...(raw.holiday || {}) };
+        s.speed = { ...structuredClone(DEFAULT.speed), ...(raw.speed || {}) };
+        s.facts = raw.facts || {};
         return s;
       }
     } catch (e) { /* abaikan */ }
@@ -107,6 +110,8 @@
     { id: 'perfect', e: '💯', n: 'Sempurna', d: 'Pelajaran tanpa salah', ok: (s) => s.perfect >= 1 },
     { id: 'combo10', e: '🎯', n: 'Combo 10', d: '10 benar berturut-turut', ok: (s) => s.bestCombo >= 10 },
     { id: 'blitz15', e: '⏱️', n: 'Si Kilat', d: 'Skor 15 di Latihan Kilat', ok: (s) => s.blitzBest >= 15 },
+    { id: 'sprint25', e: '🏃', n: 'Kilat Perkalian', d: '25 benar dalam Sprint 60 detik', ok: (s) => (s.speed?.bestSprint || 0) >= 25 },
+    { id: 'tabel', e: '🧠', n: 'Raja Tabel', d: 'Semua 45 fakta perkalian hijau (cepat)', ok: (s) => Object.values(s.facts || {}).filter((f) => f.last === 'ok' && f.ok >= 2 && f.t <= 3).length >= 45 },
     { id: 'master', e: '👑', n: 'Master Topik', d: 'Kuasai 1 topik (level 3)', ok: (s) => Object.values(s.progress).some((v) => v >= 6) },
     { id: 'exam', e: '🏆', n: 'Juara Bagian', d: 'Lulus 1 Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= 1 },
     { id: 'allexam', e: '🥇', n: 'Calon Olimpiade', d: 'Lulus semua Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= SECTIONS.length },
@@ -315,6 +320,7 @@
     return `<div style="--sec:${sec.color};--sec-d:${sec.dark}">
       <div class="sec-tabs">${tabs}</div>
       <div class="sec-banner"><div><div class="k">Bagian ${si + 1}</div><h2>${esc(sec.title)}</h2><p>${esc(sec.desc)}</p></div><div class="icon">${sec.icon}</div></div>
+      ${warmupCard()}
       ${sec.id === 'fondasi' ? fondasiCard(sec) : ''}
       <div class="path">${path}</div>
       ${si < SECTIONS.length - 1 ? `<div style="text-align:center;margin-top:10px"><button class="btn white" data-act="sec" data-i="${si + 1}">Bagian berikutnya: ${SECTIONS[si + 1].icon} ${esc(SECTIONS[si + 1].title)} →</button></div>` : ''}
@@ -638,11 +644,217 @@
         <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn white" data-act="blitzreset">Selesai</button><button class="btn yellow" data-act="blitzstart">Main lagi</button></div></div>`);
     }
     return shell(`<div class="blitz">
-      <div class="blitz-hero"><div style="font-size:60px">⏱️</div><h2>Latihan Kilat</h2><p style="margin:6px 0 0;font-size:17px">Jawab soal tambah, kurang, kali, dan bagi secepat mungkin dalam <b>${BLITZ_SECS} detik</b>!</p></div>
-      ${mascot(120, 'happy', 'bounce')}
-      <div class="card" style="width:100%"><div class="goal-row" style="justify-content:center"><span class="big">🏅</span><div><div class="muted">Rekor kamu</div><div style="font-size:30px;font-weight:900;color:var(--orange)">${S.blitzBest}</div></div></div></div>
-      <p class="muted" style="margin:0">Tips: jawaban otomatis diperiksa saat kamu mengetik. Melatih kecepatan berhitung untuk olimpiade!</p>
-      <button class="btn yellow" style="min-width:240px;font-size:18px" data-act="blitzstart">Mulai!</button></div>`);
+      <div class="blitz-hero"><div style="font-size:54px">⏱️</div><h2>Latihan Kilat</h2><p style="margin:6px 0 0;font-size:17px">Latihan kecepatan berhitung untuk olimpiade. Jawaban langsung diperiksa saat diketik!</p></div>
+      ${speedHome()}
+      <div class="card" style="width:100%;text-align:left"><h3 style="margin:0 0 4px">🔀 Kilat Campur (+ − × ÷)</h3>
+        <p class="muted" style="margin:0 0 12px">Jawab soal tambah, kurang, kali, dan bagi sebanyak mungkin dalam <b>${BLITZ_SECS} detik</b>. Rekor: <b>${S.blitzBest}</b></p>
+        <button class="btn yellow block" data-act="blitzstart">Mulai Kilat Campur</button></div></div>`);
+  }
+
+  /* ---------------- Kali Kilat: pelatih kecepatan tabel perkalian ----------------
+     Setiap fakta (2×2 … 10×10) dicatat: berapa kali benar, salah, dan rata-rata waktunya.
+     Dipakai di tab Kilat, di halaman Belajar (pemanasan), dan di Program Liburan (sprint). */
+  const FAST = 3; // detik: dianggap "cepat"
+  const TBL = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const fKey = (a, b) => `${Math.min(a, b)}x${Math.max(a, b)}`;
+  function factStatus(a, b) {
+    const f = S.facts[fKey(a, b)];
+    if (!f) return 'new';
+    if (f.last === 'miss') return 'red';
+    return f.ok >= 2 && f.t <= FAST ? 'green' : 'yellow';
+  }
+  const ALL_PAIRS = TBL.flatMap((a) => TBL.filter((b) => b >= a).map((b) => [a, b]));
+  const masteredCount = () => ALL_PAIRS.filter(([a, b]) => factStatus(a, b) === 'green').length;
+  function recFact(a, b, ok, secs) {
+    if (a < 2 || b < 2 || a > 10 || b > 10) return;
+    const k = fKey(a, b), f = S.facts[k] || { ok: 0, miss: 0, t: 0, last: '' };
+    if (ok) { const s = Math.min(secs, 15); f.t = f.ok ? +(0.6 * f.t + 0.4 * s).toFixed(2) : +s.toFixed(2); f.ok++; f.last = 'ok'; }
+    else { f.miss++; f.last = 'miss'; }
+    S.facts[k] = f;
+  }
+
+  let sp = null, spTimer = null;
+  let spOp = 'x', spTable = 'mix'; // pilihan di tab Kilat
+  const OPS = { x: '× Kali', d: '÷ Bagi', m: '🔀 Kali & Bagi' };
+  const spKey = (op, table) => `${op}-${table}`;
+  const tableLabel = (t, tables) => (t === 'weak' ? '🎯 Fakta yang lambat' : t === 'mix' ? (tables ? `Tabel ${tables.join(', ')}` : 'Tabel 2–10 campur') : `Tabel ${t}`);
+
+  function nextFact(s) {
+    let a, b, g = 0;
+    do {
+      if (s.table === 'weak') {
+        const W = { red: 6, new: 4, yellow: 3, green: 1 };
+        const pool = ALL_PAIRS.flatMap(([x, y]) => Array(W[factStatus(x, y)]).fill([x, y]));
+        [a, b] = pick(pool);
+        if (Math.random() < 0.5) [a, b] = [b, a];
+      } else {
+        const t = pick(s.tables), o = pick(TBL);
+        [a, b] = Math.random() < 0.5 ? [t, o] : [o, t];
+      }
+    } while (s.q && fKey(a, b) === fKey(s.q.a, s.q.b) && g++ < 20);
+    const div = s.op === 'd' || (s.op === 'm' && Math.random() < 0.5);
+    return div ? { a, b, text: `${a * b} ÷ ${a}`, ans: b } : { a, b, text: `${a} × ${b}`, ans: a * b };
+  }
+
+  /** opts: { mode:'sprint'|'set', op:'x'|'d'|'m', table: n|'mix'|'weak', tables?, from:'kilat'|'learn'|'holiday', hday? } */
+  function startSpeed(opts) {
+    const tables = opts.tables || (typeof opts.table === 'number' ? [opts.table] : TBL);
+    sp = { ...opts, tables, i: 0, n: opts.mode === 'set' ? 20 : Infinity, score: 0, left: 60, t0: Date.now(), tq: Date.now(),
+      input: '', flash: '', reveal: '', times: [], missed: new Set(), firstTry: true, over: false, q: null };
+    sp.q = nextFact(sp);
+    clearInterval(spTimer);
+    spTimer = setInterval(() => {
+      if (!sp || sp.over) return clearInterval(spTimer);
+      const el = document.getElementById('sptimer');
+      if (sp.mode === 'sprint') {
+        sp.left = Math.max(0, 60 - Math.floor((Date.now() - sp.t0) / 1000));
+        if (el) { el.textContent = sp.left; el.classList.toggle('low', sp.left <= 10); }
+        if (sp.left <= 0) endSpeed();
+      } else if (el) el.textContent = fmtTime((Date.now() - sp.t0) / 1000);
+    }, 250);
+    sfx('tap');
+    render();
+  }
+  function speedKey(k) {
+    const s = sp;
+    if (!s || s.over) return;
+    if (k === 'del') s.input = s.input.slice(0, -1);
+    else if (k === 'C') s.input = '';
+    else if (s.input.length < 3) s.input += k;
+    const ans = String(s.q.ans);
+    if (s.input === ans) {
+      const secs = (Date.now() - s.tq) / 1000;
+      recFact(s.q.a, s.q.b, s.firstTry, secs);
+      s.times.push({ text: s.q.text, a: s.q.a, b: s.q.b, secs, first: s.firstTry });
+      s.score++; s.i++;
+      sfx('ok');
+      s.flash = 'right'; s.reveal = ''; s.input = ''; s.firstTry = true; s.tq = Date.now();
+      if (s.i >= s.n) return endSpeed();
+      s.q = nextFact(s);
+    } else if (!ans.startsWith(s.input)) {
+      sfx('bad');
+      if (s.firstTry) recFact(s.q.a, s.q.b, false, 0);
+      s.firstTry = false;
+      s.missed.add(s.q.text);
+      s.flash = 'wrong'; s.input = '';
+      s.reveal = `${s.q.text} = ${s.q.ans}. Ketik jawabannya untuk lanjut.`;
+    } else s.flash = '';
+    render();
+  }
+  function endSpeed() {
+    clearInterval(spTimer);
+    const s = sp;
+    s.over = true;
+    s.secs = (Date.now() - s.t0) / 1000;
+    s.avg = s.times.length ? s.times.reduce((x, t) => x + t.secs, 0) / s.times.length : 0;
+    const slow = new Set(s.missed);
+    for (const t of s.times) if (t.secs > FAST + 1) slow.add(t.text);
+    s.slow = [...slow].slice(0, 12);
+    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.table);
+    if (s.mode === 'sprint') {
+      const prev = S.speed.sprint[key] || 0;
+      s.record = s.score > prev && s.score > 0;
+      S.speed.sprint[key] = Math.max(prev, s.score);
+      S.speed.bestSprint = Math.max(S.speed.bestSprint || 0, s.score);
+      s.xp = Math.min(20, s.score); s.gems = Math.floor(s.score / 3);
+    } else {
+      const prev = S.speed.set[key];
+      s.record = !prev || s.secs < prev;
+      S.speed.set[key] = prev ? Math.min(prev, s.secs) : s.secs;
+      s.xp = 10; s.gems = 5;
+    }
+    if (s.from === 'holiday') S.holiday.sprint[s.hday] = Math.max(S.holiday.sprint[s.hday] || 0, s.score);
+    if (s.from === 'learn') S.speed.warmup = dayKey();
+    S.speed.rounds = (S.speed.rounds || 0) + 1;
+    S.gems += s.gems;
+    if (s.xp > 0) addXP(s.xp);
+    checkBadges();
+    save();
+    sfx('win');
+    if (s.record || s.missed.size === 0) confetti();
+    render();
+  }
+  function speedDone() {
+    const from = sp.from;
+    sp = null;
+    view = from === 'holiday' ? 'liburan' : from === 'learn' ? 'learn' : 'blitz';
+    render(); scrollTo(0, 0);
+  }
+
+  function viewSpeed() {
+    const s = sp;
+    if (!s.over) {
+      const top = s.mode === 'sprint'
+        ? `<span id="sptimer" class="timer ${s.left <= 10 ? 'low' : ''}" style="font-size:32px">${s.left}</span>`
+        : `<span id="sptimer" class="timer" style="font-size:26px">${fmtTime((Date.now() - s.t0) / 1000)}</span>`;
+      const bar = s.mode === 'set' ? `<div class="bar"><div style="width:${(s.i / s.n) * 100}%;background:var(--yellow)"></div></div>` : '<div style="flex:1"></div>';
+      return `<div class="lesson" style="--sec:#ffc800;--sec-d:#e5a800"><div class="lesson-top"><button class="x-btn" data-act="spquit" aria-label="Keluar">✕</button>
+        ${bar}${top}<div class="hearts" style="color:var(--yellow-d)"><span class="e">⭐</span>${s.score}</div></div>
+        <div class="lesson-body" style="padding-bottom:60px">
+          <div class="q-kicker" style="color:var(--yellow-d)">⚡ Kali Kilat · ${s.mode === 'sprint' ? 'Sprint 60 detik' : `${Math.min(s.i + 1, s.n)} / ${s.n}`} · ${tableLabel(s.table, s.from === 'holiday' ? s.tables : null)}</div>
+          <div class="q-head">${mascot(80, s.flash === 'wrong' ? 'sad' : 'happy', s.flash === 'right' ? 'jump' : s.flash === 'wrong' ? 'shake' : '')}<div class="bubble"><div class="eq">${s.q.text} = ?</div></div></div>
+          <div class="answer-box ${s.input ? '' : 'empty'} ${s.flash === 'wrong' ? 'wrong' : ''}">${s.input || 'Ketik jawabanmu'}<span class="caret"></span></div>
+          ${s.reveal ? `<div class="sp-reveal">💡 ${s.reveal}</div>` : ''}
+          <div class="numpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => `<button class="key" data-act="spkey" data-id="${x}">${x}</button>`).join('')}
+          <button class="key del" data-act="spkey" data-id="C">C</button><button class="key" data-act="spkey" data-id="0">0</button><button class="key del" data-act="spkey" data-id="del">⌫</button></div>
+          <p class="hint">Jawaban langsung diperiksa saat diketik. Cepat = ≤ ${FAST} detik per soal.</p>
+        </div></div>`;
+    }
+    const firstOK = s.times.filter((t) => t.first).length;
+    const cards = s.mode === 'sprint'
+      ? `<div class="res-card" style="--c:var(--orange)"><div class="t">Benar</div><div class="v">⭐ ${s.score}</div></div>
+         <div class="res-card" style="--c:var(--green)"><div class="t">Per soal</div><div class="v">${s.avg.toFixed(1)} dtk</div></div>
+         <div class="res-card" style="--c:var(--blue)"><div class="t">Permata</div><div class="v">💎 +${s.gems}</div></div>`
+      : `<div class="res-card" style="--c:var(--orange)"><div class="t">Waktu</div><div class="v">⏱️ ${fmtTime(s.secs)}</div></div>
+         <div class="res-card" style="--c:var(--green)"><div class="t">Langsung benar</div><div class="v">${firstOK}/${s.n}</div></div>
+         <div class="res-card" style="--c:var(--blue)"><div class="t">Permata</div><div class="v">💎 +${s.gems}</div></div>`;
+    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.table);
+    const best = s.mode === 'sprint' ? `${S.speed.sprint[key]} benar` : fmtTime(S.speed.set[key]);
+    return shell(`<div class="blitz">${mascot(140, 'happy', 'bounce')}
+      <h1 style="font-size:30px;color:var(--orange)">${s.record ? 'Rekor baru! 🎉' : s.mode === 'sprint' ? 'Waktu habis! ⏱️' : 'Selesai! 👏'}</h1>
+      <div class="res-cards">${cards}</div>
+      <p class="muted" style="margin:0">Rekor terbaik: <b>${best}</b> · Fakta perkalian yang sudah cepat: <b>${masteredCount()}/${ALL_PAIRS.length}</b></p>
+      ${s.slow.length ? `<div class="card" style="width:100%"><h3>Latih lagi · Practise these</h3><div class="chips">${s.slow.map((x) => `<span>${x}</span>`).join('')}</div>
+        <p class="muted small" style="margin:8px 0 0">Tip: ucapkan keras-keras 3 kali, misalnya "tujuh kali delapan, lima puluh enam".</p></div>` : '<p style="font-size:18px">Semua cepat dan benar! 🌟</p>'}
+      <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn white" data-act="spdone">Selesai</button>
+        <button class="btn yellow" data-act="spagain">Main lagi</button>
+        ${s.slow.length || s.table !== 'weak' ? `<button class="btn blue" data-act="spweak">🎯 Latih yang lambat</button>` : ''}</div></div>`);
+  }
+
+  /** Peta 9×9 tabel perkalian: hijau = cepat, kuning = benar tapi lambat, merah = terakhir salah. */
+  function factGrid() {
+    const head = `<tr><th>×</th>${TBL.map((b) => `<th>${b}</th>`).join('')}</tr>`;
+    const rows = TBL.map((a) => `<tr><th>${a}</th>${TBL.map((b) => `<td class="fg-${factStatus(a, b)}">${a * b}</td>`).join('')}</tr>`).join('');
+    return `<div class="sp-grid-wrap"><table class="sp-grid">${head}${rows}</table></div>
+      <div class="sp-legend"><span class="fg-green">cepat</span><span class="fg-yellow">benar, masih lambat</span><span class="fg-red">terakhir salah</span><span class="fg-new">belum dicoba</span></div>`;
+  }
+
+  function speedHome() {
+    const chips = [...TBL, 'mix', 'weak'].map((t) => `<button class="sp-chip ${spTable === t ? 'on' : ''}" data-act="sptable" data-id="${t}">${t === 'mix' ? '2–10 campur' : t === 'weak' ? '🎯 Yang lambat' : t}</button>`).join('');
+    const ops = Object.entries(OPS).map(([k, l]) => `<button class="sp-chip ${spOp === k ? 'on' : ''}" data-act="spop" data-id="${k}">${l}</button>`).join('');
+    const k = spKey(spOp, spTable), bs = S.speed.sprint[k], bt = S.speed.set[k];
+    return `<div class="card sp-card" style="width:100%;text-align:left">
+        <h2 style="margin:0 0 4px">⚡ Kali Kilat · Tabel Perkalian</h2>
+        <p class="muted" style="margin:0 0 12px">Latih kecepatan perkalian dan pembagian. Fakta yang lambat akan lebih sering muncul di mode 🎯.</p>
+        <div class="muted small">Soal</div><div class="sp-chips">${ops}</div>
+        <div class="muted small" style="margin-top:10px">Tabel</div><div class="sp-chips">${chips}</div>
+        <div class="sp-modes">
+          <button class="btn yellow" data-act="spgo" data-id="sprint">🏃 Sprint 60 detik<small>${bs ? `Rekor: ${bs} benar` : 'Sebanyak mungkin!'}</small></button>
+          <button class="btn blue" data-act="spgo" data-id="set">📝 20 soal<small>${bt ? `Rekor: ${fmtTime(bt)}` : 'Secepat mungkin!'}</small></button>
+        </div></div>
+      <div class="card" style="width:100%;text-align:left"><h3 style="margin:0 0 4px">🗺️ Peta Tabel Perkalian</h3>
+        <p class="muted small" style="margin:0 0 10px">Sudah cepat (≤ ${FAST} detik): <b>${masteredCount()} dari ${ALL_PAIRS.length}</b> fakta. Targetnya semua hijau!</p>${factGrid()}</div>`;
+  }
+
+  /** Kartu pemanasan harian di halaman Belajar. */
+  function warmupCard() {
+    const doneToday = S.speed.warmup === dayKey(), m = masteredCount();
+    return `<div class="card warm-card ${doneToday ? 'done' : ''}"><div class="ac-ic">⚡</div>
+      <div class="ac-body"><h3>Pemanasan Kali Kilat <span class="muted small">· 1 menit</span></h3>
+        <p class="muted small" style="margin:2px 0 6px">${doneToday ? 'Sudah pemanasan hari ini ✓ Mau lagi?' : 'Sebelum belajar, latih perkalian 60 detik. Otak jadi cepat untuk olimpiade!'}</p>
+        <div class="bar" style="height:10px"><div style="width:${(m / ALL_PAIRS.length) * 100}%;background:var(--yellow)"></div></div>
+        <div class="muted small" style="margin-top:4px">Fakta perkalian yang sudah cepat: ${m}/${ALL_PAIRS.length} · <button class="linkbtn" data-act="nav" data-id="blitz">lihat peta →</button></div></div>
+      <button class="btn yellow" data-act="spwarm">${doneToday ? 'Lagi' : 'Mulai'}</button></div>`;
   }
 
   /* ---------------- Program Liburan (3 minggu) ---------------- */
@@ -694,6 +906,10 @@
       <div class="act-card ${st.mission ? 'done' : ''}"><div class="ac-ic">🛒</div><div class="ac-body"><h3>3. Misi Matematika <span class="muted small">· Math mission</span></h3>
         <p>${D.mission[0]}</p><p class="muted"><i>${D.mission[1]}</i></p></div>
         <button class="btn blue" data-act="hmission" data-i="${D.n}" ${st.mission ? 'disabled' : ''}>${st.mission ? 'Selesai ✓' : 'Sudah!'}</button></div>
+      <div class="act-card ${S.holiday.sprint[D.n] ? 'done' : ''}"><div class="ac-ic">🏃</div><div class="ac-body"><h3>4. Sprint 60 Detik <span class="muted small">· Bonus speed round</span></h3>
+        <p class="muted">Berapa banyak soal ${D.week === 3 ? 'kali &amp; bagi' : 'perkalian'} (tabel ${W.tables.length > 5 ? '2–10' : W.tables.join(', ')}) yang bisa kamu jawab dalam 1 menit?</p>
+        ${S.holiday.sprint[D.n] ? `<p class="small">🏅 Rekor: <b>${S.holiday.sprint[D.n]} benar</b>${D.n > 1 && S.holiday.sprint[D.n - 1] ? ` · kemarin ${S.holiday.sprint[D.n - 1]}` : ''}</p>` : ''}</div>
+        <button class="btn yellow" data-act="hsprint" data-i="${D.n}">${S.holiday.sprint[D.n] ? 'Lagi' : 'Mulai'}</button></div>
       <a class="btn white block" style="margin-top:16px" href="worksheet.html?day=${D.n}" target="_blank" rel="noopener">🖨️ Cetak lembar kerja hari ${D.n} (A4)</a>
       ${D.n < H.DAYS && hUnlocked(D.n + 1) ? `<div style="text-align:center;margin-top:14px"><button class="btn white" data-act="hday" data-i="${D.n + 1}">Hari ${D.n + 1} →</button></div>` : ''}
     </div>`;
@@ -769,11 +985,13 @@
     const f = d.facts[d.i], ans = String(f.ans);
     if (d.input === ans) {
       d.times.push({ f, secs: (Date.now() - d.tq) / 1000 });
+      recFact(f.a, f.b, !d.missed.has(`${f.a} × ${f.b}`), (Date.now() - d.tq) / 1000);
       sfx('ok');
       d.i++; d.input = ''; d.flash = 'right'; d.tq = Date.now();
       if (d.i >= d.facts.length) return endDrill();
     } else if (!ans.startsWith(d.input)) {
       sfx('bad');
+      if (!d.missed.has(`${f.a} × ${f.b}`)) recFact(f.a, f.b, false, 0);
       d.missed.add(`${f.a} × ${f.b}`);
       d.flash = 'wrong'; d.input = '';
     } else d.flash = '';
@@ -914,6 +1132,7 @@
   function render() {
     if (lesson) $app.innerHTML = renderLesson();
     else if (result) $app.innerHTML = renderResult();
+    else if (sp) $app.innerHTML = viewSpeed();
     else if (drill) $app.innerHTML = viewDrill();
     else if (view === 'liburan') $app.innerHTML = shell(holiDay ? viewHoliDay() : viewHoliday());
     else if (view === 'blitz') $app.innerHTML = viewBlitz();
@@ -934,6 +1153,7 @@
       case 'nav':
         view = id; openPop = null;
         if (drill?.over) drill = null;
+        if (sp?.over) sp = null;
         if (id === 'liburan') holiDay = null;
         if (id === 'blitz' && blitz?.over) blitz = null;
         render(); scrollTo(0, 0); break;
@@ -966,6 +1186,16 @@
       case 'hmission': missionDone(Number(i)); break;
       case 'hhome': result = null; view = 'liburan'; render(); scrollTo(0, 0); break;
       case 'dkey': drillKey(id); break;
+      case 'spkey': speedKey(id); break;
+      case 'spquit': clearInterval(spTimer); speedDone(); break;
+      case 'spdone': speedDone(); break;
+      case 'spagain': { const { mode, op, table, tables, from, hday } = sp; startSpeed({ mode, op, table, tables: table === 'mix' || from === 'holiday' ? tables : undefined, from, hday }); break; }
+      case 'spweak': { const { mode, op, from, hday } = sp; startSpeed({ mode, op, table: 'weak', from: from === 'holiday' ? 'kilat' : from, hday }); break; }
+      case 'sptable': spTable = /^\d+$/.test(id) ? Number(id) : id; sfx('tap'); render(); break;
+      case 'spop': spOp = id; sfx('tap'); render(); break;
+      case 'spgo': startSpeed({ mode: id, op: spOp, table: spTable, from: 'kilat' }); break;
+      case 'spwarm': startSpeed({ mode: 'sprint', op: 'x', table: 'weak', from: 'learn' }); break;
+      case 'hsprint': { const D = H.getDay(Number(i)); startSpeed({ mode: 'sprint', op: D.week === 3 ? 'm' : 'x', table: 'mix', tables: D.W.tables, from: 'holiday', hday: D.n }); break; }
       case 'dquit': clearInterval(drillTimer); drill = null; render(); break;
       case 'ddone': drill = null; render(); scrollTo(0, 0); break;
       case 'wear': S.hat = id || null; save(); sfx('tap'); render(); break;
@@ -1013,6 +1243,11 @@
     }
     if (document.getElementById('modal')) return;
     const k = e.key;
+    if (sp && !sp.over && !lesson) {
+      if (/^[0-9]$/.test(k)) speedKey(k);
+      else if (k === 'Backspace') speedKey('del');
+      return;
+    }
     if (drill && !drill.over && !lesson) {
       if (/^[0-9]$/.test(k)) drillKey(k);
       else if (k === 'Backspace') drillKey('del');
