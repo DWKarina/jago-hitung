@@ -46,3 +46,4 @@ Progres tersimpan di browser perangkat (localStorage).
 - **Tab Kilat:** pilih tabel (2–10, campur, atau 🎯 fakta yang lambat), soal × / ÷ / campur, mode *Sprint 60 detik* atau *20 soal*. Ada **Peta Tabel Perkalian** 9×9: hijau = cepat (≤ 3 detik), kuning = benar tapi lambat, merah = terakhir salah.
 - **Belajar:** kartu *Pemanasan Kali Kilat* 1 menit setiap hari (otomatis memilih fakta yang lambat).
 - **Liburan:** aktivitas ke-4 setiap hari, *Sprint 60 Detik* dengan tabel minggu itu. Kali Kilat harian juga mengisi peta.
+- **Lembar Kilat (cetak):** `kilat.html` — 100 soal per halaman A4, set A–E (A/B/C = minggu 1–3 liburan, D = pembagian, E = kali & bagi), 5 lembar per set, catatan kecepatan, dan kunci jawaban.

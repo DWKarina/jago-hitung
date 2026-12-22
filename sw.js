@@ -1,6 +1,6 @@
 /* Service worker Jago Hitung: menyimpan aplikasi agar bisa dibuka tanpa internet.
    Naikkan VERSION setiap kali file aplikasi diubah. */
-const VERSION = 'jh-v7';
+const VERSION = 'jh-v8';
 const APP_FILES = [
   './',
   'index.html',
@@ -9,6 +9,8 @@ const APP_FILES = [
   'js/fondasi.js',
   'fondasi.html',
   'js/worksheet-fondasi.js',
+  'kilat.html',
+  'js/worksheet-kilat.js',
   'js/liburan.js',
   'worksheet.html',
   'css/worksheet.css',

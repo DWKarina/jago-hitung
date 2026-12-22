@@ -342,7 +342,8 @@
         <table>${sched}</table>
         <p class="muted small">Pakai metode <b>daftar faktor & kelipatan</b> dulu. Pohon faktor nanti saja, setelah konsepnya benar-benar paham (kelas 4).</p>
       </details>
-      <a class="btn white block" style="margin-top:12px" href="fondasi.html?day=all" target="_blank" rel="noopener">🖨️ Cetak lembar kerja 14 hari (A4) + kunci jawaban</a></div>`;
+      <a class="btn white block" style="margin-top:12px" href="fondasi.html?day=all" target="_blank" rel="noopener">🖨️ Cetak lembar kerja 14 hari (A4) + kunci jawaban</a>
+      <a class="btn white block" style="margin-top:10px" href="kilat.html?set=D&v=all" target="_blank" rel="noopener">⚡ Cetak Lembar Kilat pembagian · 100 soal (A4)</a></div>`;
   }
   function startReady() {
     const qs = FONDASI.readiness();
@@ -843,7 +844,8 @@
           <button class="btn blue" data-act="spgo" data-id="set">📝 20 soal<small>${bt ? `Rekor: ${fmtTime(bt)}` : 'Secepat mungkin!'}</small></button>
         </div></div>
       <div class="card" style="width:100%;text-align:left"><h3 style="margin:0 0 4px">🗺️ Peta Tabel Perkalian</h3>
-        <p class="muted small" style="margin:0 0 10px">Sudah cepat (≤ ${FAST} detik): <b>${masteredCount()} dari ${ALL_PAIRS.length}</b> fakta. Targetnya semua hijau!</p>${factGrid()}</div>`;
+        <p class="muted small" style="margin:0 0 10px">Sudah cepat (≤ ${FAST} detik): <b>${masteredCount()} dari ${ALL_PAIRS.length}</b> fakta. Targetnya semua hijau!</p>${factGrid()}</div>
+      <a class="btn white block" style="width:100%" href="kilat.html?set=all&v=all" target="_blank" rel="noopener">🖨️ Cetak Lembar Kilat · 100 soal per halaman (A4)</a>`;
   }
 
   /** Kartu pemanasan harian di halaman Belajar. */
@@ -911,6 +913,7 @@
         ${S.holiday.sprint[D.n] ? `<p class="small">🏅 Rekor: <b>${S.holiday.sprint[D.n]} benar</b>${D.n > 1 && S.holiday.sprint[D.n - 1] ? ` · kemarin ${S.holiday.sprint[D.n - 1]}` : ''}</p>` : ''}</div>
         <button class="btn yellow" data-act="hsprint" data-i="${D.n}">${S.holiday.sprint[D.n] ? 'Lagi' : 'Mulai'}</button></div>
       <a class="btn white block" style="margin-top:16px" href="worksheet.html?day=${D.n}" target="_blank" rel="noopener">🖨️ Cetak lembar kerja hari ${D.n} (A4)</a>
+      <a class="btn white block" style="margin-top:10px" href="kilat.html?set=${'ABC'[D.week - 1]}&v=${((D.n - 1) % 5) + 1}" target="_blank" rel="noopener">⚡ Cetak Lembar Kilat ${'ABC'[D.week - 1]}${((D.n - 1) % 5) + 1} · 100 soal (A4)</a>
       ${D.n < H.DAYS && hUnlocked(D.n + 1) ? `<div style="text-align:center;margin-top:14px"><button class="btn white" data-act="hday" data-i="${D.n + 1}">Hari ${D.n + 1} →</button></div>` : ''}
     </div>`;
   }
