@@ -60,6 +60,9 @@ Jumlah & Kelipatan · Sebelum & Sesudah · Uang Bertahap · Bekerja Mundur · So
 
 ## 📋 Laporan untuk Orang Tua
 
+**Rapor Mingguan (baru):** Profil → *Rapor Mingguan & Saran*. Satu halaman A4 per minggu (Senin–Minggu): ringkasan angka dibanding minggu lalu, tabel pagi/sore per hari, 3 kekuatan, 3 hal yang perlu dilatih (dengan contoh soal yang salah, saran, tombol ke halaman aplikasi dan nomor halaman PDF), rencana minggu depan, dan catatan untuk orang tua. Tombol ◀ ▶ untuk minggu lain, *Salin teks rapor*, dan *Cetak A4*. Data diambil dari catatan harian yang mulai disimpan sejak versi ini (`log` di localStorage, disimpan 180 hari); skor lama yang sudah bertanggal ikut dipakai.
+
+
 Profil → **Laporan & Saran** (atau tab Liburan). Membaca progres di perangkat ini dan memberi prioritas latihan
 dengan tombol langsung ke halaman aplikasi dan nomor halaman PDF. Mulai versi ini setiap jawaban pertama dicatat
 per topik (`S.stats`) beserta 30 soal terakhir yang salah (`S.wrongs`). Tombol "Salin teks laporan" untuk dikirim ke chat.

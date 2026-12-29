@@ -714,7 +714,7 @@
       else barPlan = [t, t, t, t, ...pickN(prev, 2)];
       const bags = {};
       const nextShort = (ty) => { if (!bags[ty]?.length) bags[ty] = shuffle(TYPES[ty].short); return bags[ty].pop(); };
-      const bar = barPlan.map((ty, i) => tag(ty)({ ...nextShort(ty)(langOf(i)), tier: ty === t || last ? 'easy' : 'stretch' }));
+      const bar = barPlan.map((ty, i) => tag(ty)({ ...nextShort(ty)(langOf(i)), lang: langOf(i), tier: ty === t || last ? 'easy' : 'stretch' }));
       // Soal cerita: pagi 4 tipe hari ini; sore 2 hari ini + 2 ulangan; hari 10: 6 campuran (2 umur).
       let testPlan;
       if (last) testPlan = s === 'pagi' ? ['age', 'sd', 'sm', 'ba', 'back', 'age'] : ['age', 'money', 'cmp', 'div', 'mul', 'pw'];
@@ -723,7 +723,7 @@
       const lbags = {};
       const nextLong = (ty) => { if (!lbags[ty]?.length) lbags[ty] = shuffle(TYPES[ty].long); return lbags[ty].pop(); };
       const test = testPlan.map((ty, i) => tag(ty)({
-        ...nextLong(ty)(langOf(i + 1)), long: true,
+        ...nextLong(ty)(langOf(i + 1)), lang: langOf(i + 1), long: true,
         tier: ty === t ? 'stretch' : 'challenge',
         hint: DRAW(langOf(i + 1)),
       }));

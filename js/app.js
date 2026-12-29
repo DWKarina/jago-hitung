@@ -15,7 +15,7 @@
     owned: [], hat: null, badges: {}, sectionIdx: 0,
     holiday: { puzzle: {}, drill: {}, mission: {}, sprint: {} }, ready: null,
     facts: {}, speed: { sprint: {}, set: {}, warmup: null, rounds: 0, bestSprint: 0 },
-    lanjut: { ex: {}, bar: {}, test: {}, sprint: {} }, stats: {}, wrongs: [],
+    lanjut: { ex: {}, bar: {}, test: {}, sprint: {} }, stats: {}, wrongs: [], log: {}, logInit: false,
   };
 
   /* ---------------- Penyimpanan ---------------- */
@@ -30,6 +30,7 @@
         s.lanjut = { ...structuredClone(DEFAULT.lanjut), ...(raw.lanjut || {}) };
         s.stats = raw.stats || {};
         s.wrongs = Array.isArray(raw.wrongs) ? raw.wrongs : [];
+        s.log = raw.log && typeof raw.log === 'object' ? raw.log : {};
         return s;
       }
     } catch (e) { /* abaikan */ }
@@ -366,6 +367,7 @@
   }
   function finishReady(L) {
     const secs = Math.round((Date.now() - L.start) / 1000);
+    logTime(secs);
     const missed = new Set(L.qs.filter((q) => q._retry).map((q) => q.skill));
     const orig = L.qs.filter((q) => !q._retry), score = orig.filter((q) => !missed.has(q.skill)).length;
     S.ready = { score, date: dayKey(), missed: [...missed] };
@@ -524,6 +526,7 @@
     if (L.ready) return finishReady(L);
     const sec = SECTIONS[L.si];
     const secs = Math.round((Date.now() - L.start) / 1000);
+    logTime(secs);
     const acc = Math.round((L.firstTry / L.total) * 100);
     if (!success) {
       result = { success: false, L };
@@ -596,6 +599,7 @@
     blitz.over = true;
     const isRecord = blitz.score > S.blitzBest;
     S.blitzBest = Math.max(S.blitzBest, blitz.score);
+    logTime(BLITZ_SECS);
     blitz.xp = Math.min(30, blitz.score);
     blitz.gems = Math.floor(blitz.score / 3);
     blitz.record = isRecord && blitz.score > 0;
@@ -776,6 +780,8 @@
     if (s.from === 'holiday') S.holiday.sprint[s.hday] = Math.max(S.holiday.sprint[s.hday] || 0, s.score);
     if (s.from === 'lanjut') S.lanjut.sprint[s.lkey] = Math.max(S.lanjut.sprint[s.lkey] || 0, s.score);
     if (s.from === 'learn') S.speed.warmup = dayKey();
+    { const d = logDay(); logTime(s.secs); if (s.mode === 'sprint') { d.sp = Math.max(d.sp || 0, s.score); d.spn = (d.spn || 0) + 1; }
+      s.times.forEach((t) => logFact(d, t.a, t.b, t.secs, !t.first)); }
     S.speed.rounds = (S.speed.rounds || 0) + 1;
     S.gems += s.gems;
     if (s.xp > 0) addXP(s.xp);
@@ -950,6 +956,8 @@
     const first = !S.holiday.puzzle[n];
     const xp = 15 + (perfect ? 5 : 0), gems = 10 + (perfect ? 5 : 0) + (L.friday && first ? 20 : 0);
     S.holiday.puzzle[n] = { acc: Math.max(acc, S.holiday.puzzle[n]?.acc || 0), date: dayKey() };
+    logTime(secs);
+    logDay().ses[`H${n}`] = { pz: acc, h: half() };
     S.lessonsDone++;
     if (perfect) S.perfect++;
     S.bestCombo = Math.max(S.bestCombo, L.maxCombo);
@@ -1020,6 +1028,7 @@
     const slow = new Set(d.missed);
     for (const t of d.times) if (t.secs > d.target) slow.add(`${t.f.a} × ${t.f.b}`);
     d.slow = [...slow];
+    { const g = logDay(); logTime(d.secs); d.times.forEach((t) => logFact(g, t.f.a, t.f.b, t.secs, d.missed.has(`${t.f.a} × ${t.f.b}`))); }
     const prev = S.holiday.drill[d.n];
     d.record = !prev || d.secs < prev.best;
     S.holiday.drill[d.n] = {
@@ -1165,6 +1174,8 @@
     const secs = Math.round((Date.now() - L.start) / 1000), acc = Math.round((L.firstTry / L.total) * 100), perfect = L.mistakes === 0;
     const wrongTypes = [...new Set(L.qs.filter((q) => q._retry).map((q) => q.type))];
     store[k] = { acc: Math.max(acc, store[k]?.acc || 0), last: acc, date: dayKey(), wrong: wrongTypes };
+    logTime(secs);
+    { const d = logDay(); d.ses[k] = { ...(d.ses[k] || {}), [kind]: acc }; }
     const xp = (kind === 'test' ? 20 : 10) + (perfect ? 5 : 0), gems = (kind === 'test' ? 10 : 5) + (perfect ? 5 : 0);
     S.lessonsDone++;
     if (perfect) S.perfect++;
@@ -1184,6 +1195,45 @@
     confetti();
   }
 
+  /* ---------------- Catatan harian (untuk rapor mingguan) ----------------
+     S.log[YYYY-MM-DD] = { n, ok, sec, t:{tag:[n,ok,nSore,okSore]}, h:{pagi|sore:[..]}, lg:{id|en:[..]},
+                           ses:{'4pagi':{bar,test}, 'H3':{pz,h}}, sp, spn, f:{'7x8':[n,detik,lambat]} } */
+  const half = (L) => (L && L.lanjut ? L.lanjut.s : new Date().getHours() < 13 ? 'pagi' : 'sore');
+  function logDay(k = dayKey()) {
+    ensureLog();
+    if (!S.log[k]) {
+      const old = addDays(k, -180);
+      Object.keys(S.log).forEach((x) => { if (x < old) delete S.log[x]; });
+      S.log[k] = { n: 0, ok: 0, sec: 0, t: {}, h: {}, lg: {}, ses: {}, sp: 0, spn: 0, f: {} };
+    }
+    return S.log[k];
+  }
+  function logTime(secs) { if (secs > 0) logDay().sec += Math.min(Math.round(secs), 1800); }
+  function logFact(d, a, b, secs, slow) {
+    if (a < 2 || b < 2 || a > 10 || b > 10) return;
+    const k = fKey(a, b), f = d.f[k] || (d.f[k] = [0, 0, 0]);
+    f[0]++; f[1] = +(f[1] + Math.min(secs, 15)).toFixed(1); if (slow || secs > FAST + 1) f[2]++;
+  }
+  // Sekali saja: isi catatan dari skor lama yang sudah bertanggal (sebelum rapor mingguan ada).
+  function ensureLog() {
+    if (S.logInit) return;
+    S.logInit = true;
+    const get = (k) => S.log[k] || (S.log[k] = { n: 0, ok: 0, sec: 0, t: {}, h: {}, lg: {}, ses: {}, sp: 0, spn: 0, f: {}, bf: true });
+    for (const kind of ['bar', 'test']) for (const [k, v] of Object.entries(S.lanjut[kind] || {})) {
+      const m = /^(\d+)(pagi|sore)$/.exec(k);
+      if (!m || !v?.date) continue;
+      const n = +m[1], acc = v.last ?? v.acc, Ss = LJ.getSession(n, m[2]), tot = (kind === 'bar' ? Ss.bar : Ss.test).length, d = get(v.date);
+      d.ses[k] = { ...(d.ses[k] || {}), [kind]: acc };
+      d.n += tot; d.ok += Math.round((acc * tot) / 100); d.bf = true;
+    }
+    for (const [n, v] of Object.entries(S.holiday.puzzle || {})) {
+      if (!v?.date) continue;
+      const d = get(v.date), tot = H.getDay(+n).questions.length;
+      d.ses[`H${n}`] = { pz: v.acc, h: 'pagi' };
+      d.n += tot; d.ok += Math.round((v.acc * tot) / 100); d.bf = true;
+    }
+  }
+
   /* ---------------- Statistik per keterampilan (untuk laporan) ---------------- */
   function recStat(L, q, ok) {
     const tag = q.tag || (L.ready ? 'R:fondasi' : L.holiday ? `H:w${Math.ceil(L.holiday / 5)}` : null);
@@ -1193,10 +1243,12 @@
     if (ok) st.ok++;
     st.d = dayKey();
     S.stats[tag] = st;
+    { const d = logDay(), h = half(L), inc = (o, k) => { const a = o[k] || (o[k] = [0, 0, 0, 0]); a[0]++; if (ok) a[1]++; if (h === 'sore') { a[2]++; if (ok) a[3]++; } };
+      d.n++; if (ok) d.ok++; inc(d.t, tag); inc(d.h, h); if (q.lang) inc(d.lg, q.lang); }
     if (!ok) {
       const txt = String(q.q).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       S.wrongs.unshift({ tag, t: txt.length > 150 ? `${txt.slice(0, 148)}…` : txt, a: String(q.answer), d: dayKey() });
-      if (S.wrongs.length > 30) S.wrongs.length = 30;
+      if (S.wrongs.length > 60) S.wrongs.length = 60;
     }
   }
 
@@ -1287,14 +1339,247 @@
     return { recs, good, tStats, slowTop, redFacts, notStarted };
   }
 
+  /* ---------------- Rapor mingguan ---------------- */
+  const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'], BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const kDate = (k) => new Date(k + 'T00:00');
+  const fmtD = (k, wd = true) => { const d = kDate(k); return `${wd ? `${HARI[d.getDay()]} ` : ''}${d.getDate()} ${BLN[d.getMonth()]}`; };
+  const mondayOf = (k) => addDays(k, -((kDate(k).getDay() + 6) % 7));
+  const weekDays = (mon) => Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+  const pc = (a) => (a && a[0] ? Math.round((a[1] / a[0]) * 100) : null);
+  const add4 = (o, k, a) => { const x = o[k] || (o[k] = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) x[i] += a[i] || 0; };
+  let rtab = 'week', rweek = null;
+
+  function weekAgg(mon) {
+    ensureLog();
+    const A = { mon, days: weekDays(mon), n: 0, ok: 0, sec: 0, act: [], xp: 0, t: {}, h: {}, lg: {}, sp: 0, spn: 0, f: {}, bf: false };
+    for (const k of A.days) {
+      const d = S.log[k], xp = S.history[k] || 0;
+      A.xp += xp;
+      if (xp > 0 || (d && (d.n || d.sec || Object.keys(d.ses).length))) A.act.push(k);
+      if (!d) continue;
+      A.n += d.n; A.ok += d.ok; A.sec += d.sec || 0; A.sp = Math.max(A.sp, d.sp || 0); A.spn += d.spn || 0;
+      if (d.bf) A.bf = true;
+      for (const g of ['t', 'h', 'lg']) for (const [k2, a] of Object.entries(d[g] || {})) add4(A[g], k2, a);
+      for (const [k2, a] of Object.entries(d.f || {})) { const x = A.f[k2] || (A.f[k2] = [0, 0, 0]); x[0] += a[0]; x[1] += a[1]; x[2] += a[2]; }
+    }
+    A.acc = A.n ? Math.round((A.ok / A.n) * 100) : null;
+    // kecepatan per tabel
+    A.tables = TBL.map((t) => {
+      let n = 0, secs = 0, slow = 0;
+      const facts = [];
+      for (const [k2, a] of Object.entries(A.f)) {
+        const [x, y] = k2.split('x').map(Number);
+        if (x !== t && y !== t) continue;
+        n += a[0]; secs += a[1]; slow += a[2];
+        facts.push({ f: `${x} × ${y}`, avg: a[1] / a[0], slow: a[2] });
+      }
+      return { t, n, avg: n ? secs / n : 0, slow, facts: facts.sort((p, q) => q.avg - p.avg) };
+    });
+    A.wrongs = S.wrongs.filter((w) => w.d >= A.days[0] && w.d <= A.days[6]);
+    return A;
+  }
+  function latestWeek() {
+    const keys = [...Object.keys(S.log).filter((k) => S.log[k].n || S.log[k].sec || Object.keys(S.log[k].ses).length), ...Object.keys(S.history)].sort();
+    const thisMon = mondayOf(dayKey());
+    if (!keys.length || keys[keys.length - 1] >= thisMon) return thisMon;
+    return mondayOf(keys[keys.length - 1]);
+  }
+
+  // Tautan "buka di mana" + saran per topik
+  const goBtn = (g) => (g.href ? `<a class="btn white sm" href="${g.href}" target="_blank" rel="noopener">${g.label}</a>`
+    : `<button class="btn ${g.act === 'rtable' ? 'yellow' : 'blue'} sm" data-act="${g.act}" ${g.i !== undefined ? `data-i="${g.i}"` : ''} ${g.id !== undefined ? `data-id="${g.id}"` : ''}>${g.label}</button>`);
+  function tagAdvice(tag) {
+    const [k, v] = tag.split(':');
+    if (k === 'L') {
+      const d = typeDay(v), T = LJ.TYPES[v];
+      return { todo: `Baca lagi contoh Hari ${d} bersama, lalu minta dia menggambar model batangnya di kertas sebelum menghitung. Aturan: ${T.rule[0]}`,
+        go: [{ act: 'lday', i: d, label: `📱 Lanjutan Hari ${d} → contoh + sesi sore` }, { href: `lanjutan.html?day=${d}`, label: `📄 PDF Lanjutan hal. ${ljPages(d)}` }],
+        plan: `ulang Lanjutan Hari ${d} sesi sore (${T.id})` };
+    }
+    if (k === 'U' && UNIT_OF[v]) {
+      const U = UNIT_OF[v];
+      return { todo: 'Ulangi topik ini di jalur Belajar. Setelah soal yang salah, baca langkah-langkahnya bersama, lalu minta dia menjelaskan kembali dengan kata-katanya sendiri.',
+        go: [{ act: 'goSec', i: U.si, label: `📱 Belajar → ${U.sec.title} → ${U.u.title}` }].concat(U.sec.id === 'fondasi' ? [{ href: 'fondasi.html?day=all', label: '📄 Lembar kerja Fondasi' }] : []),
+        plan: `Belajar → ${U.u.title}` };
+    }
+    if (k === 'H') {
+      const w = +v.slice(1), days = [1, 2, 3, 4, 5].map((d) => (w - 1) * 5 + d).filter((n) => S.holiday.puzzle[n]);
+      const n = days.sort((a, b) => S.holiday.puzzle[a].acc - S.holiday.puzzle[b].acc)[0] || (w - 1) * 5 + 1, ld = H_WEEK[w][2];
+      return { todo: 'Ulangi teka-teki hari terlemah (soalnya sama dengan lembar kerja). Kalau salah, baca "Cara mengerjakan" bersama.',
+        go: [{ act: 'goHday', i: n, label: `📱 Liburan Hari ${n}` }, { href: `worksheet.html?day=${n}`, label: `📄 PDF Liburan hal. ${2 * n - 1}–${2 * n}` }, { act: 'lday', i: ld, label: `📱 Lanjutan Hari ${ld}` }],
+        plan: `ulang Liburan Hari ${n}` };
+    }
+    return { todo: 'Ikuti jadwal Fondasi dari atas, 15–20 menit sehari.', go: [{ act: 'goSec', i: secIdx('fondasi'), label: '📱 Belajar → Fondasi FPB & KPK' }], plan: 'Fondasi FPB & KPK' };
+  }
+
+  function weekAnalyze(mon) {
+    const A = weekAgg(mon), P = weekAgg(addDays(mon, -7));
+    const strengths = [], improve = [], notes = [];
+    // --- kekuatan
+    const tagList = Object.entries(A.t).filter(([, a]) => a[0] >= 4).map(([tag, a]) => ({ tag, a, p: pc(a) }));
+    tagList.filter((x) => x.p >= 85).sort((x, y) => y.p - x.p || y.a[0] - x.a[0]).slice(0, 3)
+      .forEach((x) => strengths.push({ s: 3, title: `${tagName(x.tag)} — ${x.p}%`, txt: `${x.a[1]} dari ${x.a[0]} soal benar pada percobaan pertama.${x.tag.startsWith('L:') ? ` Sudah paham: ${LJ.TYPES[x.tag.slice(2)].rule[0]}` : ''}` }));
+    const en = pc(A.lg.en), id = pc(A.lg.id);
+    if (A.lg.en?.[0] >= 4 && en >= 80) strengths.push({ s: 2, title: `Soal bahasa Inggris — ${en}%`, txt: `English story problems: ${A.lg.en[1]}/${A.lg.en[0]} correct${id !== null ? ` (Bahasa Indonesia ${id}%)` : ''}. Great reading!` });
+    if (A.sp && P.sp && A.sp > P.sp) strengths.push({ s: 2, title: `Sprint naik ${P.sp} → ${A.sp}`, txt: `Rekor sprint 60 detik minggu ini naik ${A.sp - P.sp} soal dibanding minggu lalu.` });
+    const fastT = A.tables.filter((x) => x.n >= 5 && x.avg <= 2.5).map((x) => x.t);
+    if (fastT.length >= 2) strengths.push({ s: 1, title: `Tabel ${fastT.join(', ')} sudah cepat`, txt: 'Rata-rata di bawah 2,5 detik per soal. Hafalannya sudah otomatis.' });
+    if (A.act.length >= 5) strengths.push({ s: 1, title: `Rajin: ${A.act.length} hari belajar`, txt: 'Latihan teratur setiap hari, inilah kunci kemajuannya.' });
+    strengths.sort((x, y) => y.s - x.s);
+    // --- perlu dilatih
+    tagList.filter((x) => x.p < 75).forEach((x) => {
+      const adv = tagAdvice(x.tag), pm = [x.a[0] - x.a[2], x.a[1] - x.a[3]], sr = [x.a[2], x.a[3]];
+      let why = `${x.a[1]} dari ${x.a[0]} soal benar pada percobaan pertama.`;
+      if (pm[0] >= 2 && sr[0] >= 2) why += ` Pagi ${pc(pm)}% · sore ${pc(sr)}%.`;
+      const ex = A.wrongs.filter((w) => w.tag === x.tag).slice(0, 2);
+      improve.push({ bad: 100 - x.p, title: `${tagName(x.tag)} — ${x.p}%`, why, ex, todo: adv.todo, go: adv.go, plan: adv.plan });
+    });
+    // Dari skor sesi (untuk data lama tanpa rincian per topik)
+    const bySes = {};
+    for (const k of A.days) for (const [sk, v] of Object.entries(S.log[k]?.ses || {})) {
+      const m = /^(\d+)(pagi|sore)$/.exec(sk);
+      if (!m || +m[1] === 10) continue;
+      const t = LJ.ORDER[+m[1] - 1];
+      if ((A.t[`L:${t}`]?.[0] || 0) >= 4) continue;
+      (bySes[t] || (bySes[t] = [])).push({ n: +m[1], s: m[2], acc: v.test ?? v.bar });
+    }
+    for (const [t, list] of Object.entries(bySes)) {
+      const avg = Math.round(list.reduce((x, y) => x + y.acc, 0) / list.length), T = LJ.TYPES[t], why = `Skor sesi: ${list.map((x) => `Hari ${x.n} ${x.s} ${x.acc}%`).join(', ')}.`;
+      if (avg < 70 || list.some((x) => x.acc <= 50)) { const adv = tagAdvice(`L:${t}`); improve.push({ bad: 100 - avg, title: `${T.icon} ${T.id} — ${avg}%`, why, ex: A.wrongs.filter((w) => w.tag === `L:${t}`).slice(0, 2), todo: adv.todo, go: adv.go, plan: adv.plan }); }
+      else if (avg >= 85) strengths.push({ s: 3, title: `${T.icon} ${T.id} — ${avg}%`, txt: `${why} Sudah paham: ${T.rule[0]}` });
+    }
+    const slowT = A.tables.filter((x) => x.n >= 5 && (x.avg > FAST || x.slow / x.n > 0.3)).sort((x, y) => y.avg - x.avg).slice(0, 2);
+    if (slowT.length) {
+      const facts = slowT.flatMap((x) => x.facts.filter((f) => f.avg > FAST || f.slow)).sort((p, q) => q.avg - p.avg);
+      const uniq = [...new Map(facts.map((f) => [f.f, f])).values()].slice(0, 5);
+      const ts = slowT.map((x) => x.t).sort((p, q) => p - q), avg = slowT.reduce((s, x) => s + x.avg * x.n, 0) / slowT.reduce((s, x) => s + x.n, 0);
+      const fast = A.tables.filter((x) => x.n >= 5 && x.avg <= 2.5).map((x) => x.t);
+      improve.push({ bad: Math.min(60, (avg - 2) * 15 + 10), title: `Tabel ${ts.join(' & ')} masih lambat — rata-rata ${avg.toFixed(1).replace('.', ',')} dtk`,
+        why: `${uniq.length ? `Paling lambat: ${uniq.map((f) => f.f).join(', ')} (target &lt; ${FAST} dtk).` : ''}${fast.length ? ` Tabel ${fast.join(', ')} sudah cepat.` : ''}`, ex: [],
+        todo: 'Setiap hari 5 menit: Sprint 60 detik tabel ini, lalu ucapkan fakta yang lambat keras-keras 3 kali.',
+        go: [{ act: 'rtable', id: ts[0], label: `⚡ Sprint tabel ${ts[0]}` }, { href: `kilat.html?set=${[6, 7, 8, 9].includes(ts[0]) ? 'B' : 'A'}&v=1`, label: `📄 Lembar Kilat ${[6, 7, 8, 9].includes(ts[0]) ? 'B (tabel 6–9)' : 'A'}` }],
+        plan: `Sprint tabel ${ts.join(' & ')}` });
+    }
+    improve.sort((x, y) => y.bad - x.bad);
+    improve.length = Math.min(improve.length, 3);
+    // --- hari per hari
+    const grid = A.days.map((k) => {
+      const d = S.log[k], cell = { pagi: null, sore: null, topic: [] };
+      if (d) {
+        for (const [sk, v] of Object.entries(d.ses)) {
+          let h, label, acc;
+          const m = /^(\d+)(pagi|sore)$/.exec(sk);
+          if (m) { h = m[2]; label = `Hari ${m[1]}`; acc = v.test ?? v.bar; cell.topic.push(LJ.getDay(+m[1]).T.id); }
+          else if (sk[0] === 'H') { h = v.h || 'pagi'; label = `Liburan ${sk.slice(1)}`; acc = v.pz; cell.topic.push(`Liburan Hari ${sk.slice(1)}`); }
+          else continue;
+          if (!cell[h] || acc < cell[h].acc) cell[h] = { acc, label };
+        }
+        for (const h of ['pagi', 'sore']) if (!cell[h] && d.h[h]?.[0]) cell[h] = { acc: pc(d.h[h]), label: `${d.h[h][0]} soal` };
+        if (!cell.topic.length) cell.topic = Object.entries(d.t).sort((a, b) => b[1][0] - a[1][0]).slice(0, 2).map(([tg]) => tagName(tg).replace(/^\S+\s/, ''));
+      }
+      cell.active = A.act.includes(k);
+      cell.topic = [...new Set(cell.topic)];
+      return { k, ...cell };
+    });
+    // --- catatan orang tua
+    const ph = pc(A.h.pagi), sh = pc(A.h.sore);
+    if (A.h.pagi?.[0] >= 6 && A.h.sore?.[0] >= 6 && ph - sh >= 10) notes.push(`Sore hari akurasinya turun ±${ph - sh}% (pagi ${ph}%, sore ${sh}%). Kalau memungkinkan, mulai sesi sore setelah istirahat/snack.`);
+    else if (A.h.pagi?.[0] >= 6 && A.h.sore?.[0] >= 6 && sh - ph >= 10) notes.push(`Sore justru lebih baik (pagi ${ph}%, sore ${sh}%). Mungkin pagi dia belum "panas", jadi coba mulai dengan sprint singkat.`);
+    const pmMiss = grid.filter((g) => g.pagi && !g.sore && kDate(g.k).getDay() % 6 && Object.keys(S.log[g.k]?.ses || {}).some((x) => x.endsWith('pagi'))).map((g) => fmtD(g.k));
+    if (pmMiss.length) notes.push(`Sesi sore terlewat: ${pmMiss.join(', ')}. Tidak apa-apa, soalnya bisa dikerjakan di akhir pekan.`);
+    const mins = A.act.length ? Math.round(A.sec / 60 / A.act.length) : 0;
+    if (mins > 75) notes.push(`Rata-rata ±${mins} menit sehari. Cukup banyak; kalau dia terlihat lelah, cukup 1 sesi soal cerita per hari.`);
+    if (A.acc !== null && P.acc !== null && P.n >= 10) {
+      if (A.acc - P.acc >= 5) notes.push(`Akurasi naik ${A.acc - P.acc}% dari minggu lalu, jadi sampaikan pujiannya!`);
+      else if (P.acc - A.acc >= 8) notes.push(`Akurasi turun ${P.acc - A.acc}% dari minggu lalu. Soal minggu ini memang lebih sulit; fokus pada bagian "Perlu dilatih".`);
+    }
+    notes.push('Pujian yang tepat: "Kamu menggambar model batangnya rapi!" Puji prosesnya, bukan hanya jawabannya.');
+    if (A.bf) notes.push('Sebagian data minggu ini diambil dari skor yang tersimpan sebelum rapor mingguan ada, jadi rincian per topik belum lengkap.');
+    // --- rencana minggu depan
+    const nextMon = addDays(mon, 7), todo = LJ.ORDER.map((t, i) => i + 1).filter((n) => !S.lanjut.test[SK(n, 'pagi')]);
+    const redo = improve.map((x) => x.plan), plan = [];
+    for (let i = 0; i < 5; i++) {
+      const k = addDays(nextMon, i), n = todo[i];
+      const pagi = n ? `Lanjutan Hari ${n} (${LJ.getDay(n).T.id})` : redo.length ? redo[i % redo.length] : 'Belajar: lanjutkan topik berikutnya';
+      const sore = redo.length ? (n || i >= redo.length ? redo[i % redo.length] : redo[i]) : n ? `Lanjutan Hari ${n} sesi sore` : 'Sprint + 1 topik Belajar';
+      plan.push([fmtD(k), `Pagi: ${pagi} · Sore: ${pagi === sore ? 'Sprint + soal cerita sesi sore' : sore}`]);
+    }
+    const sT = slowT[0]?.t;
+    plan.push(['Setiap hari', `Sprint 60 detik ${sT ? `tabel ${slowT.map((x) => x.t).sort((p, q) => p - q).join(' & ')}` : 'campur'} sebelum mulai${A.sp ? ` · target ${A.sp + 4} soal per menit` : ''}`]);
+    return { A, P, strengths: strengths.sort((x, y) => y.s - x.s).slice(0, 3), improve, notes, grid, plan, mins };
+  }
+
+  function viewWeekly() {
+    if (!rweek) rweek = latestWeek();
+    const W = weekAnalyze(rweek), A = W.A, P = W.P, thisMon = mondayOf(dayKey());
+    const delta = (a, b, unit = '') => (a !== null && b !== null && b !== 0 ? (a > b ? `<span class="wk-up">▲ ${a - b}${unit}</span>` : a < b ? `<span class="wk-down">▼ ${b - a}${unit}</span>` : '') : '');
+    const cls = (p) => (p === null || p === undefined ? 'no' : p >= 80 ? 'ok' : 'mid');
+    const shown = W.grid.filter((g, i) => i < 5 || g.active);
+    const cellH = (g, h) => (g[h] ? `<div class="wk-${cls(g[h].acc)}">✔ ${g[h].acc ?? '–'}%<small>${g[h].label}</small></div>` : `<div class="wk-no">${g.k > dayKey() ? '·' : g.active || h === 'sore' ? '—' : '— libur'}</div>`);
+    const PRI = ['UTAMA', 'PENTING', 'TAMBAHAN'];
+    const imp = W.improve.map((x, i) => `<div class="wk-imp"><div class="wk-it">${i + 1}. ${x.title} <em>${PRI[i]}</em></div>
+      <p><b>Yang terlihat:</b> ${x.why}</p>
+      ${x.ex.length ? `<p class="wk-ex"><b>Contoh soal yang salah:</b> ${x.ex.map((w) => `“${esc(w.t.length > 90 ? `${w.t.slice(0, 88)}…` : w.t)}” <b>→ ${esc(w.a)}</b>`).join(' · ')}</p>` : ''}
+      <p><b>Saran:</b> ${x.todo}</p><div class="wk-go">${x.go.map(goBtn).join('')}</div></div>`).join('');
+    const enough = A.n >= 15 || A.act.length >= 2;
+    return `<div class="weekly">
+      <div class="wk-nav no-print"><button class="btn white sm" data-act="rweek" data-id="${addDays(rweek, -7)}">◀ Minggu lalu</button>
+        <b>${fmtD(A.days[0], false)} – ${fmtD(A.days[6], false)} ${kDate(A.days[6]).getFullYear()}</b>
+        <button class="btn white sm" data-act="rweek" data-id="${addDays(rweek, 7)}" ${rweek >= thisMon ? 'disabled' : ''}>Minggu depan ▶</button></div>
+      <div class="wk-head"><div><h2>📋 Rapor Mingguan · ${esc(S.name)}</h2><div class="muted small">Senin ${fmtD(A.days[0], false)} – Minggu ${fmtD(A.days[6], false)} ${kDate(A.days[6]).getFullYear()}${rweek === thisMon ? ' · minggu ini (masih berjalan)' : ''}</div></div>
+        <div class="rp-actions no-print"><button class="btn blue sm" data-act="rcopyw">📋 Salin teks rapor</button><button class="btn white sm" onclick="window.print()">🖨️ Cetak A4</button></div></div>
+      ${!A.act.length ? `<div class="card"><p>Belum ada latihan yang tercatat pada minggu ini.</p><p class="muted small">Rapor mingguan dibuat dari catatan harian di perangkat ini. Pilih minggu lain dengan tombol di atas.</p></div>` : `
+      <div class="wk-kpis">
+        <div><b>${A.act.length}/${A.act.length > 5 ? 7 : 5}</b><span>hari belajar</span></div>
+        <div><b>${A.n}</b><span>soal dikerjakan</span> ${delta(A.n, P.n)}</div>
+        <div><b>${A.acc ?? '–'}${A.acc !== null ? '%' : ''}</b><span>benar percobaan pertama</span> ${P.n >= 10 ? delta(A.acc, P.acc, '%') : ''}</div>
+        <div><b>${A.sp || '–'}</b><span>sprint terbaik / 60 dtk</span> ${delta(A.sp || null, P.sp || null)}</div>
+        <div><b>${W.mins ? `±${W.mins}` : '–'}</b><span>menit per hari</span></div>
+      </div>
+      <div class="wk-grid" style="grid-template-columns:64px repeat(${shown.length},1fr)">
+        <div class="h"></div>${shown.map((g) => `<div class="h">${fmtD(g.k)}</div>`).join('')}
+        <div class="h">🌅 Pagi</div>${shown.map((g) => cellH(g, 'pagi')).join('')}
+        <div class="h">🌇 Sore</div>${shown.map((g) => cellH(g, 'sore')).join('')}
+        <div class="h">Topik</div>${shown.map((g) => `<div class="wk-tp">${g.topic.join(', ') || '–'}</div>`).join('')}
+      </div>
+      <h3 class="wk-h g">✅ Kekuatan · Strengths</h3>
+      ${W.strengths.length ? `<div class="wk-str">${W.strengths.map((x) => `<div><b>${x.title}</b>${x.txt}</div>`).join('')}</div>` : '<p class="muted small">Belum cukup data untuk menentukan kekuatan (minimal 4 soal per topik).</p>'}
+      <h3 class="wk-h r">⚠️ Perlu Dilatih · To improve <span class="muted small">(urut dari yang paling penting)</span></h3>
+      ${imp || `<p class="small">${enough ? '🌟 Tidak ada topik di bawah 75% minggu ini. Pertahankan, dan lanjutkan ke materi berikutnya!' : 'Data minggu ini masih sedikit. Rapor akan lebih tepat setelah beberapa sesi lagi.'}</p>`}
+      <h3 class="wk-h b">📅 Rencana Minggu Depan · Next week</h3>
+      <table class="wk-plan">${W.plan.map(([d, t]) => `<tr><td>${d}</td><td>${t}</td></tr>`).join('')}</table>
+      <h3 class="wk-h p">💬 Untuk Orang Tua</h3>
+      <ul class="wk-notes">${W.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`}
+      <div class="wk-foot muted small">Jago Hitung · Rapor Mingguan · dibuat ${fmtD(dayKey())} ${kDate(dayKey()).getFullYear()} · data hanya ada di perangkat ini</div>
+    </div>`;
+  }
+
+  function weekText() {
+    const W = weekAnalyze(rweek || latestWeek()), A = W.A;
+    const L = [`RAPOR MINGGUAN JAGO HITUNG — ${S.name} · ${fmtD(A.days[0], false)} – ${fmtD(A.days[6], false)}`,
+      `Hari belajar ${A.act.length} · Soal ${A.n} · Benar percobaan pertama ${A.acc ?? '-'}% (minggu lalu ${W.P.acc ?? '-'}%) · Sprint terbaik ${A.sp || '-'} · ±${W.mins} menit/hari`, '', 'PER HARI:'];
+    W.grid.filter((g) => g.active).forEach((g) => L.push(`${fmtD(g.k)}: pagi ${g.pagi ? `${g.pagi.acc}% (${g.pagi.label})` : '-'} · sore ${g.sore ? `${g.sore.acc}% (${g.sore.label})` : '-'} · ${g.topic.join(', ')}`));
+    L.push('', 'KEKUATAN:'); W.strengths.forEach((x) => L.push(`- ${x.title.replace(/^\S+\s/, '')}: ${x.txt}`));
+    L.push('', 'PERLU DILATIH:'); W.improve.forEach((x, i) => L.push(`${i + 1}. ${x.title.replace(/^\S+\s/, '')} — ${x.why.replace(/&lt;/g, '<')}${x.ex.length ? ` Salah: ${x.ex.map((w) => `${w.t} → ${w.a}`).join(' | ')}` : ''} → ${x.go.map((g) => g.label.replace(/^\S+\s/, '')).join(' | ')}`));
+    const topics = Object.entries(A.t).map(([t, a]) => `${tagName(t).replace(/^\S+\s/, '')} ${pc(a)}% (${a[0]})`);
+    if (topics.length) L.push('', `AKURASI TOPIK: ${topics.join('; ')}`);
+    const tb = A.tables.filter((x) => x.n).map((x) => `${x.t}: ${x.avg.toFixed(1)} dtk`);
+    if (tb.length) L.push(`KECEPATAN TABEL: ${tb.join(' · ')}`);
+    L.push('', 'RENCANA MINGGU DEPAN:'); W.plan.forEach(([d, t]) => L.push(`${d}: ${t}`));
+    return L.join('\n');
+  }
+
   function viewReport() {
+    const tabs = `<div class="rp-tabs no-print"><button class="${rtab === 'week' ? 'on' : ''}" data-act="rtab" data-id="week">📅 Rapor Mingguan</button><button class="${rtab === 'all' ? 'on' : ''}" data-act="rtab" data-id="all">📋 Laporan Lengkap</button></div>`;
+    if (rtab === 'week') return tabs + viewWeekly();
+    return tabs + viewReportAll();
+  }
+  function viewReportAll() {
     const A = analyze(), today = dayKey();
     const allSt = Object.values(S.stats), totN = allSt.reduce((s, x) => s + x.n, 0), totOk = allSt.reduce((s, x) => s + x.ok, 0);
     const daysActive = Object.keys(S.history).length, lastDay = Object.keys(S.history).sort().pop();
     const cell = (p, txt) => `<td class="rp-${lvlOf(p)}">${txt ?? (p === null || p === undefined ? '–' : `${p}%`)}</td>`;
     const PRI = { 1: ['🔴', 'Utama'], 2: ['🟠', 'Penting'], 3: ['🟡', 'Tambahan'] };
-    const goBtn = (g) => (g.href ? `<a class="btn white sm" href="${g.href}" target="_blank" rel="noopener">${g.label}</a>`
-      : `<button class="btn ${g.act === 'rtable' ? 'yellow' : 'blue'} sm" data-act="${g.act}" ${g.i !== undefined ? `data-i="${g.i}"` : ''} ${g.id !== undefined ? `data-id="${g.id}"` : ''}>${g.label}</button>`);
     const recs = A.recs.length ? A.recs.map((r, i) => `<div class="rp-rec p${r.pri}"><div class="rp-rh"><span class="rp-no">${i + 1}</span><b>${r.title}</b><span class="rp-pri">${PRI[r.pri][0]} ${PRI[r.pri][1]}</span></div>
         <p class="small" style="margin:6px 0">📊 ${r.why}</p><p class="small" style="margin:0 0 8px">✅ <b>Yang perlu dilakukan:</b> ${r.todo}</p>
         <div class="rp-go"><span class="muted small">👉 Buka:</span>${r.go.map(goBtn).join('')}</div></div>`).join('')
@@ -1365,8 +1650,7 @@
     if (S.wrongs.length) { L.push('', 'SOAL TERAKHIR SALAH:'); S.wrongs.slice(0, 10).forEach((w) => L.push(`- ${w.t} → ${w.a}`)); }
     return L.join('\n');
   }
-  function copyReport(el) {
-    const txt = reportText();
+  function copyReport(el, txt = reportText()) {
     const done = () => { el.textContent = '✅ Tersalin!'; toast('📋', 'Laporan tersalin — tempel di chat atau WhatsApp'); };
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
     else fallback();
@@ -1425,7 +1709,7 @@
     }).join('');
     const badges = BADGES.map((b) => `<div class="badge ${S.badges[b.id] ? '' : 'off'}"><div class="e">${b.e}</div><div class="n">${b.n}</div><div class="d">${b.d}</div></div>`).join('');
     return shell(`<div class="profile-head">${mascot(110, 'happy', 'bounce')}<div><h2>${esc(S.name)}</h2><div class="muted">Calon juara olimpiade matematika 🏆</div></div></div>
-      <button class="btn blue block" data-act="nav" data-id="report" style="margin-bottom:16px">📋 Laporan & Saran untuk Orang Tua</button>
+      <button class="btn blue block" data-act="nav" data-id="report" style="margin-bottom:16px">📋 Rapor Mingguan & Saran untuk Orang Tua</button>
       <h2 class="section-h" style="margin-top:0">Statistik</h2>
       <div class="stat-grid">
         <div class="stat-box"><span class="e">🔥</span><div><b>${S.streak} hari</b><span>Runtunan (terbaik ${S.bestStreak})</span></div></div>
@@ -1525,6 +1809,9 @@
       case 'goHday': view = 'liburan'; holiDay = Number(i); lday = null; render(); scrollTo(0, 0); break;
       case 'rtable': startSpeed({ mode: 'sprint', op: 'x', table: Number(id), from: 'kilat' }); break;
       case 'rcopy': copyReport(el); break;
+      case 'rcopyw': copyReport(el, weekText()); break;
+      case 'rtab': rtab = id; render(); scrollTo(0, 0); break;
+      case 'rweek': rweek = id; render(); break;
       case 'hpuzzle': startHolidayPuzzle(Number(i)); break;
       case 'hdrill': startDrill(Number(i)); break;
       case 'hmission': missionDone(Number(i)); break;
