@@ -3,7 +3,7 @@
    Semua progres disimpan di localStorage perangkat ini.
    ========================================================= */
 (() => {
-  const { SECTIONS, makeQuestions, genKilat, shuffle, pick, HOLIDAY, FONDASI } = window.JH;
+  const { SECTIONS, makeQuestions, genKilat, shuffle, pick, HOLIDAY, FONDASI, LANJUT } = window.JH;
   const KEY = 'jagohitung_v1';
   const LESSON_LEN = 8, EXAM_LEN = 12, LESSONS_PER_LEVEL = 2, MAX_LEVEL = 3, HEARTS = 5, BLITZ_SECS = 60;
 
@@ -15,6 +15,7 @@
     owned: [], hat: null, badges: {}, sectionIdx: 0,
     holiday: { puzzle: {}, drill: {}, mission: {}, sprint: {} }, ready: null,
     facts: {}, speed: { sprint: {}, set: {}, warmup: null, rounds: 0, bestSprint: 0 },
+    lanjut: { ex: {}, bar: {}, test: {}, sprint: {} }, stats: {}, wrongs: [],
   };
 
   /* ---------------- Penyimpanan ---------------- */
@@ -26,6 +27,9 @@
         s.holiday = { ...structuredClone(DEFAULT.holiday), ...(raw.holiday || {}) };
         s.speed = { ...structuredClone(DEFAULT.speed), ...(raw.speed || {}) };
         s.facts = raw.facts || {};
+        s.lanjut = { ...structuredClone(DEFAULT.lanjut), ...(raw.lanjut || {}) };
+        s.stats = raw.stats || {};
+        s.wrongs = Array.isArray(raw.wrongs) ? raw.wrongs : [];
         return s;
       }
     } catch (e) { /* abaikan */ }
@@ -115,6 +119,7 @@
     { id: 'master', e: '👑', n: 'Master Topik', d: 'Kuasai 1 topik (level 3)', ok: (s) => Object.values(s.progress).some((v) => v >= 6) },
     { id: 'exam', e: '🏆', n: 'Juara Bagian', d: 'Lulus 1 Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= 1 },
     { id: 'allexam', e: '🥇', n: 'Calon Olimpiade', d: 'Lulus semua Ujian Bagian', ok: (s) => Object.keys(s.exams).length >= SECTIONS.length },
+    { id: 'lanjut', e: '📊', n: 'Master Model Batang', d: 'Selesaikan 10 hari Liburan Lanjutan', ok: (s) => Array.from({ length: 10 }, (_, i) => i + 1).every((n) => s.lanjut?.test?.[`${n}pagi`] && s.lanjut?.test?.[`${n}sore`]) },
     { id: 'holiday', e: '🏖️', n: 'Juara Liburan', d: 'Selesaikan 15 hari Program Liburan', ok: (s) => Object.keys(s.holiday?.puzzle || {}).length >= 15 },
   ];
   function checkBadges() {
@@ -246,6 +251,8 @@
   let result = null;   // layar hasil
   let blitz = null;    // latihan kilat
   let blitzTimer = null;
+  let lday = null;     // hari Liburan Lanjutan yang dibuka (1..10)
+  let exv = null;      // contoh soal yang sedang dibaca { n, step }
   let holiDay = null;  // hari liburan yang sedang dibuka (1..15)
   let drill = null;    // latihan Kali Kilat
   let drillTimer = null;
@@ -269,7 +276,7 @@
       <nav class="sidebar"><div class="logo"><span>🧮</span>Jago Hitung</div>${navItems()}</nav>
       <main class="main"><div class="mobile-top stats">${statsHTML()}</div>${content}</main>
       <aside class="rightbar"><div class="stats">${statsHTML()}</div>${goalCard()}
-        <div class="card"><h3>Program Liburan 🏖️</h3><p class="muted" style="margin:0 0 12px">3 minggu · 15 hari latihan. Sudah selesai: <b>${Object.keys(S.holiday.puzzle).length}/15</b> hari.</p><button class="btn blue block" data-act="nav" data-id="liburan">Buka</button></div>
+        <div class="card"><h3>Liburan Lanjutan 📊</h3><p class="muted" style="margin:0 0 12px">10 hari · 2 sesi sehari · model batang & soal cerita. Selesai: <b>${Array.from({ length: 10 }, (_, i) => i + 1).filter((n) => S.lanjut.test[`${n}sore`] && S.lanjut.test[`${n}pagi`]).length}/10</b> hari.</p><button class="btn blue block" data-act="nav" data-id="liburan">Buka</button></div>
         <div class="card"><h3>Latihan Kilat ⏱️</h3><p class="muted" style="margin:0 0 12px">Jawab sebanyak mungkin soal hitung dalam ${BLITZ_SECS} detik! Rekor: <b>${S.blitzBest}</b></p><button class="btn yellow block" data-act="nav" data-id="blitz">Main</button></div>
         <div class="card"><h3>Persiapan Olimpiade 🏆</h3><p class="muted" style="margin:0">Materi mengikuti Silabus OSN SD: Bilangan, Aritmatika, Geometri, Statistika & Pengukuran, dan Kombinatorik.</p></div>
       </aside></div><nav class="bottom-nav">${navItems()}</nav>`;
@@ -387,12 +394,12 @@
     let qs, title, icon, level;
     if (i === 'exam') {
       const per = Math.ceil(EXAM_LEN / sec.units.length);
-      qs = shuffle(sec.units.flatMap((u) => makeQuestions(u.gen, Math.max(levelOf(u), 2), per))).slice(0, EXAM_LEN);
+      qs = shuffle(sec.units.flatMap((u) => makeQuestions(u.gen, Math.max(levelOf(u), 2), per).map((q) => ({ ...q, tag: `U:${u.id}` })))).slice(0, EXAM_LEN);
       title = 'Ujian Bagian'; icon = '🏆'; level = null;
     } else {
       const u = sec.units[i];
       level = levelOf(u);
-      qs = makeQuestions(u.gen, level, LESSON_LEN);
+      qs = makeQuestions(u.gen, level, LESSON_LEN).map((q) => ({ ...q, tag: `U:${u.id}` }));
       title = u.title; icon = u.icon;
     }
     lesson = {
@@ -415,7 +422,7 @@
   const stepsOf = (q) => (Array.isArray(q.how) && q.how.length ? q.how : q.explain ? [q.explain] : []);
 
   function renderLesson() {
-    const L = lesson, q = L.qs[L.idx], sec = L.holiday ? L.sec : SECTIONS[L.si];
+    const L = lesson, q = L.qs[L.idx], sec = L.sec || SECTIONS[L.si];
     const pct = L.state === 'ask' ? (L.solved / L.total) * 100 : (Math.min(L.solved, L.total) / L.total) * 100;
     const mood = L.state === 'right' ? 'happy' : L.state === 'wrong' ? 'sad' : 'think';
     let answer;
@@ -455,10 +462,10 @@
       <div class="lesson-top"><button class="x-btn" data-act="quit" aria-label="Keluar">✕</button>
         <div class="bar"><div style="width:${pct}%"></div></div>
         <div class="combo-badge">${L.combo >= 3 ? `🔥 ${L.combo}` : ''}</div>
-        <div class="hearts">${L.ready ? '<span class="e">📝</span>' : L.holiday ? '<span class="e">🌴</span>' : `<span class="e">❤️</span>${L.hearts}`}</div></div>
+        <div class="hearts">${L.ready ? '<span class="e">📝</span>' : L.lanjut ? '<span class="e">📊</span>' : L.holiday ? '<span class="e">🌴</span>' : `<span class="e">❤️</span>${L.hearts}`}</div></div>
       <div class="lesson-body">
         <div class="q-kicker">${L.icon} ${esc(L.title)}${L.level ? ` · Level ${L.level}` : ''}${q._retry ? ' · <span style="color:var(--orange)">Coba lagi!</span>' : ''}${TIER[q.tier] || ''}</div>
-        <div class="q-head">${mascot(92, mood, L.anim)}<div class="bubble">${q.q}</div></div>
+        <div class="q-head">${mascot(92, mood, L.anim)}<div class="bubble ${q.long ? 'long' : ''}">${q.q}</div></div>
         ${q.visual ? `<div class="visual">${q.visual}</div>` : ''}
         ${q.hint ? `<div class="hint">💡 ${q.hint}</div>` : ''}
         ${answer}
@@ -477,6 +484,7 @@
       if (!L.input) return;
       ok = Number(L.input) === q.answer;
     }
+    if (!q._retry) recStat(L, q, ok);
     if (ok) {
       L.combo++;
       L.maxCombo = Math.max(L.maxCombo, L.combo);
@@ -489,7 +497,7 @@
     } else {
       L.combo = 0;
       L.mistakes++;
-      if (!L.holiday && !L.ready) L.hearts--;
+      if (!L.holiday && !L.ready && !L.lanjut) L.hearts--;
       L.state = 'wrong';
       L.anim = 'shake';
       if (!q._retry) L.qs.push({ ...q, _retry: true });
@@ -512,6 +520,7 @@
   function finishLesson(success) {
     const L = lesson;
     if (L.holiday) return finishHolidayPuzzle(L);
+    if (L.lanjut) return finishLanjut(L);
     if (L.ready) return finishReady(L);
     const sec = SECTIONS[L.si];
     const secs = Math.round((Date.now() - L.start) / 1000);
@@ -566,7 +575,7 @@
       </div>
       <p class="muted" style="margin:0">⏱️ Waktu: ${mm}:${ss}</p>
       ${r.wrongList || ''}
-      <div class="check-bar"><div class="check-inner"><div></div><button class="btn" data-act="${r.holiday ? 'hhome' : 'home'}">Lanjut</button></div></div></div>`;
+      <div class="check-bar"><div class="check-inner"><div></div><button class="btn" data-act="${r.lanjut ? 'lhome' : r.holiday ? 'hhome' : 'home'}">Lanjut</button></div></div></div>`;
   }
 
   /* ---------------- Latihan Kilat ---------------- */
@@ -751,7 +760,7 @@
     const slow = new Set(s.missed);
     for (const t of s.times) if (t.secs > FAST + 1) slow.add(t.text);
     s.slow = [...slow].slice(0, 12);
-    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.table);
+    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.from === 'lanjut' ? `l${s.lkey}` : s.table);
     if (s.mode === 'sprint') {
       const prev = S.speed.sprint[key] || 0;
       s.record = s.score > prev && s.score > 0;
@@ -765,6 +774,7 @@
       s.xp = 10; s.gems = 5;
     }
     if (s.from === 'holiday') S.holiday.sprint[s.hday] = Math.max(S.holiday.sprint[s.hday] || 0, s.score);
+    if (s.from === 'lanjut') S.lanjut.sprint[s.lkey] = Math.max(S.lanjut.sprint[s.lkey] || 0, s.score);
     if (s.from === 'learn') S.speed.warmup = dayKey();
     S.speed.rounds = (S.speed.rounds || 0) + 1;
     S.gems += s.gems;
@@ -778,7 +788,7 @@
   function speedDone() {
     const from = sp.from;
     sp = null;
-    view = from === 'holiday' ? 'liburan' : from === 'learn' ? 'learn' : 'blitz';
+    view = from === 'holiday' || from === 'lanjut' ? 'liburan' : from === 'learn' ? 'learn' : 'blitz';
     render(); scrollTo(0, 0);
   }
 
@@ -792,7 +802,7 @@
       return `<div class="lesson" style="--sec:#ffc800;--sec-d:#e5a800"><div class="lesson-top"><button class="x-btn" data-act="spquit" aria-label="Keluar">✕</button>
         ${bar}${top}<div class="hearts" style="color:var(--yellow-d)"><span class="e">⭐</span>${s.score}</div></div>
         <div class="lesson-body" style="padding-bottom:60px">
-          <div class="q-kicker" style="color:var(--yellow-d)">⚡ Kali Kilat · ${s.mode === 'sprint' ? 'Sprint 60 detik' : `${Math.min(s.i + 1, s.n)} / ${s.n}`} · ${tableLabel(s.table, s.from === 'holiday' ? s.tables : null)}</div>
+          <div class="q-kicker" style="color:var(--yellow-d)">⚡ Kali Kilat · ${s.mode === 'sprint' ? 'Sprint 60 detik' : `${Math.min(s.i + 1, s.n)} / ${s.n}`} · ${tableLabel(s.table, s.from === 'holiday' || s.from === 'lanjut' ? s.tables : null)}</div>
           <div class="q-head">${mascot(80, s.flash === 'wrong' ? 'sad' : 'happy', s.flash === 'right' ? 'jump' : s.flash === 'wrong' ? 'shake' : '')}<div class="bubble"><div class="eq">${s.q.text} = ?</div></div></div>
           <div class="answer-box ${s.input ? '' : 'empty'} ${s.flash === 'wrong' ? 'wrong' : ''}">${s.input || 'Ketik jawabanmu'}<span class="caret"></span></div>
           ${s.reveal ? `<div class="sp-reveal">💡 ${s.reveal}</div>` : ''}
@@ -809,7 +819,7 @@
       : `<div class="res-card" style="--c:var(--orange)"><div class="t">Waktu</div><div class="v">⏱️ ${fmtTime(s.secs)}</div></div>
          <div class="res-card" style="--c:var(--green)"><div class="t">Langsung benar</div><div class="v">${firstOK}/${s.n}</div></div>
          <div class="res-card" style="--c:var(--blue)"><div class="t">Permata</div><div class="v">💎 +${s.gems}</div></div>`;
-    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.table);
+    const key = spKey(s.op, s.from === 'holiday' ? `h${s.hday}` : s.from === 'lanjut' ? `l${s.lkey}` : s.table);
     const best = s.mode === 'sprint' ? `${S.speed.sprint[key]} benar` : fmtTime(S.speed.set[key]);
     return shell(`<div class="blitz">${mascot(140, 'happy', 'bounce')}
       <h1 style="font-size:30px;color:var(--orange)">${s.record ? 'Rekor baru! 🎉' : s.mode === 'sprint' ? 'Waktu habis! ⏱️' : 'Selesai! 👏'}</h1>
@@ -878,7 +888,8 @@
         <div class="hweek-h"><span class="ic">${W.icon}</span><div><div class="k">Minggu ${W.n} · Week ${W.n}</div><b>${W.title}</b><div class="muted small">${W.en} · ⚡ tabel ${W.tables.length > 5 ? '2–10' : W.tables.join(', ')}</div></div></div>
         <div class="hdays">${tiles}</div></div>`;
     }).join('');
-    return `<div class="holi-hero"><div><div class="k">Program Liburan · Holiday Plan</div><h2>3 Minggu Jago Hitung 🏖️</h2>
+    return `${lanjutHero()}<h2 class="section-h lj-old">🏖️ Bagian 1 · Program Liburan 3 Minggu ${doneDays === H.DAYS ? '✅' : ''}</h2>
+      <div class="holi-hero"><div><div class="k">Program Liburan · Holiday Plan</div><h2>3 Minggu Jago Hitung 🏖️</h2>
         <p>Setiap hari: ⚡ Kali Kilat · 🧩 10 teka-teki · 🛒 Misi matematika</p>
         <div class="bar" style="background:rgba(255,255,255,.35)"><div style="width:${(doneDays / H.DAYS) * 100}%;background:#fff"></div></div>
         <div style="margin-top:6px;font-size:14px">${doneDays} / ${H.DAYS} hari selesai</div></div>${mascot(96, 'happy', 'bounce')}</div>
@@ -1052,6 +1063,319 @@
       <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><button class="btn white" data-act="ddone">Selesai</button><button class="btn yellow" data-act="hdrill" data-i="${d.n}">Main lagi</button></div></div>`);
   }
 
+  /* ---------------- Liburan Lanjutan (10 hari × 2 sesi) ---------------- */
+  const LJ = LANJUT;
+  const SK = (n, s) => `${n}${s}`;
+  const ljUnlocked = (n) => S.unlockAll || n === 1 || !!S.lanjut.test[SK(n - 1, 'pagi')];
+  const ljSessDone = (n, s) => !!S.lanjut.test[SK(n, s)] && !!S.lanjut.bar[SK(n, s)];
+  const ljDayDone = (n) => ljSessDone(n, 'pagi') && ljSessDone(n, 'sore');
+  const LJ_PDF = 'Lembar-Kerja-Liburan-Lanjutan-10-Hari.pdf';
+  const ljPages = (n) => `${5 * n - 4}–${5 * n}`;
+
+  function lanjutHero() {
+    const doneDays = Array.from({ length: LJ.DAYS }, (_, i) => i + 1).filter(ljDayDone).length;
+    const tiles = Array.from({ length: LJ.DAYS }, (_, i) => {
+      const n = i + 1, D = LJ.getDay(n), unl = ljUnlocked(n);
+      return `<button class="lday ${unl ? '' : 'locked'} ${ljDayDone(n) ? 'done' : ''}" style="--c:${D.color};--cd:${D.dark}" data-act="${unl ? 'lday' : ''}" data-i="${n}" ${unl ? '' : 'disabled'}>
+        <span class="ld-ic">${unl ? (ljDayDone(n) ? '✅' : D.T.icon) : '🔒'}</span><span class="ld-n">Hari ${n}${D.last ? ' 🏆' : ''}</span>
+        <span class="ld-t">${D.T.id}</span><span class="ld-d">${D.date}</span>
+        <span class="hd-s"><i class="${ljSessDone(n, 'pagi') ? 'on' : ''}">🌅</i><i class="${ljSessDone(n, 'sore') ? 'on' : ''}">🌇</i></span></button>`;
+    }).join('');
+    return `<div class="holi-hero" style="background:linear-gradient(135deg,#00b8a9,#1cb0f6)"><div><div class="k">Liburan Lanjutan · Holiday Part 2</div><h2>10 Hari Soal Cerita & Model Batang 📊</h2>
+        <p>Singapore Math · 2 sesi sehari: 🌅 pagi &amp; 🌇 sore · 29 Des – 12 Jan</p>
+        <div class="bar" style="background:rgba(255,255,255,.35)"><div style="width:${(doneDays / LJ.DAYS) * 100}%;background:#fff"></div></div>
+        <div style="margin-top:6px;font-size:14px">${doneDays} / ${LJ.DAYS} hari selesai</div></div>${mascot(96, 'happy', 'bounce')}</div>
+      <div class="ldays">${tiles}</div>
+      <div class="card" style="margin-top:14px"><h3>Untuk orang tua</h3>
+        <p class="muted small" style="margin:0 0 12px">Setiap hari: 1 tipe soal baru + contoh lengkap langkah demi langkah. Sesi pagi ±30 menit, sesi sore ±30 menit (soal berbeda, ada ulangan dari hari sebelumnya). Hari berikutnya terbuka setelah tes pagi selesai.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn white" href="lanjutan.html?day=all" target="_blank" rel="noopener">🖨️ Cetak 10 hari (A4) + kunci</a>
+        <button class="btn blue" data-act="nav" data-id="report">📋 Laporan & saran</button></div></div>`;
+  }
+
+  function viewLanjutDay() {
+    const D = LJ.getDay(lday), T = D.T, ex = !!S.lanjut.ex[D.n];
+    const res = (r) => (r ? `<p class="small">🏅 Akurasi terbaik: <b>${r.acc}%</b>${r.last !== undefined && r.last !== r.acc ? ` · terakhir ${r.last}%` : ''}</p>` : '');
+    const sess = (s) => {
+      const k = SK(D.n, s), M = LJ.SESS[s], b = S.lanjut.bar[k], t = S.lanjut.test[k], spr = S.lanjut.sprint[k];
+      const nTest = D.last ? 6 : 4;
+      return `<h2 class="section-h">${M.icon} ${M.id} <span class="muted small">· ${M.en} session</span>${ljSessDone(D.n, s) ? ' ✅' : ''}</h2>
+        <div class="act-card ${spr ? 'done' : ''}"><div class="ac-ic">⚡</div><div class="ac-body"><h3>1. Sprint 60 detik <span class="muted small">· ${s === 'pagi' ? 'perkalian' : 'kali & bagi'}</span></h3>
+          <p class="muted">Pemanasan: tabel 2–10.</p>${spr ? `<p class="small">🏅 Rekor: <b>${spr} benar</b></p>` : ''}</div>
+          <button class="btn yellow" data-act="lsprint" data-i="${D.n}" data-id="${s}">${spr ? 'Lagi' : 'Mulai'}</button></div>
+        <div class="act-card ${b ? 'done' : ''}"><div class="ac-ic">📊</div><div class="ac-body"><h3>2. Model Batang <span class="muted small">· Bar models</span></h3>
+          <p class="muted">6 soal: baca model batangnya, lalu hitung.${s === 'sore' && D.n > 1 && !D.last ? ' Ada 2 soal ulangan dari hari sebelumnya.' : ''}</p>${res(b)}</div>
+          <button class="btn" data-act="lbar" data-i="${D.n}" data-id="${s}">${b ? 'Lagi' : 'Mulai'}</button></div>
+        <div class="act-card ${t ? 'done' : ''} ${ex ? '' : 'locked'}"><div class="ac-ic">📖</div><div class="ac-body"><h3>3. Tes Soal Cerita <span class="muted small">· Story test</span></h3>
+          <p class="muted">${nTest} soal cerita panjang dengan beberapa langkah.${ex ? ' Gambar model batang di kertas dulu!' : ' 🔒 Baca contoh soal di atas dulu ya.'}</p>${res(t)}</div>
+          ${ex ? `<button class="btn purple" data-act="ltest" data-i="${D.n}" data-id="${s}">${t ? 'Lagi' : 'Mulai'}</button>` : `<button class="btn blue" data-act="lex" data-i="${D.n}">Lihat contoh</button>`}</div>`;
+    };
+    return `<div style="--sec:${D.color};--sec-d:${D.dark}">
+      <button class="btn ghost" data-act="lback" style="padding:6px 0">← Semua hari</button>
+      <div class="sec-banner" style="position:static"><div><div class="k">Liburan Lanjutan · Hari ${D.n} · ${D.date}</div><h2>${T.id}</h2><p>${T.en}${D.last ? ' · Ujian Akhir Liburan 🏆 (semua tipe soal)' : ''}</p></div><div class="icon">${T.icon}</div></div>
+      <div class="card lj-rule"><b>📌 Aturan hari ini · Today's rule</b><p style="margin:6px 0 2px">${T.rule[0]}</p><p class="muted" style="margin:0"><i>${T.rule[1]}</i></p></div>
+      <div class="act-card ${ex ? 'done' : ''}"><div class="ac-ic">👀</div><div class="ac-body"><h3>Contoh soal + langkah <span class="muted small">· Worked example</span></h3>
+        <p class="muted">Baca dulu <b>sebelum</b> tes: 1. Baca → 2. Gambar → 3. Hitung → 4. Periksa.</p></div>
+        <button class="btn blue" data-act="lex" data-i="${D.n}">${ex ? 'Lihat lagi' : 'Mulai'}</button></div>
+      ${sess('pagi')}${sess('sore')}
+      <a class="btn white block" style="margin-top:16px" href="lanjutan.html?day=${D.n}" target="_blank" rel="noopener">🖨️ Cetak lembar kerja hari ${D.n} (A4) + kunci jawaban</a>
+      <a class="btn white block" style="margin-top:10px" href="kilat.html?set=E&v=${((D.n - 1) % 5) + 1}" target="_blank" rel="noopener">⚡ Cetak Lembar Kilat E${((D.n - 1) % 5) + 1} · 100 soal campuran (A4)</a>
+      ${D.n < LJ.DAYS && ljUnlocked(D.n + 1) ? `<div style="text-align:center;margin-top:14px"><button class="btn white" data-act="lday" data-i="${D.n + 1}">Hari ${D.n + 1} →</button></div>` : ''}
+    </div>`;
+  }
+
+  function viewExample() {
+    const D = LJ.getDay(exv.n), E = D.example, k = exv.step, all = k >= E.steps.length;
+    const steps = E.steps.slice(0, k).map(([h, t, viz], i) => `<div class="ex-step ${i === k - 1 ? 'new' : ''}"><div class="ex-h"><span>${i + 1}</span>${h}</div><div class="ex-t">${t}</div>${viz ? `<div class="visual">${viz}</div>` : ''}</div>`).join('');
+    return `<div style="--sec:${D.color};--sec-d:${D.dark}">
+      <button class="btn ghost" data-act="exclose" style="padding:6px 0">← Kembali</button>
+      <div class="q-kicker">👀 Contoh · Worked example · ${D.T.icon} ${D.T.id}</div>
+      <div class="q-head">${mascot(80, 'think')}<div class="bubble long">${E.q}<div class="en-line">${E.en}</div></div></div>
+      ${steps}
+      ${all ? `<div class="card ex-done"><h3>🎉 Jawaban: ${E.answer.toLocaleString('id-ID')}</h3>
+          <p class="small" style="margin:0 0 12px">Sekarang giliranmu! Untuk setiap soal cerita, pakai 4 langkah yang sama: <b>Baca → Gambar → Hitung → Periksa</b>. Siapkan kertas untuk menggambar model batang.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn purple" data-act="ltest" data-i="${D.n}" data-id="pagi">📖 Mulai tes pagi</button>
+          <button class="btn white" data-act="exclose">Kembali ke Hari ${D.n}</button></div></div>`
+        : `<button class="btn block" data-act="exnext" style="margin-top:14px">${k === 0 ? 'Langkah 1: Baca ▶' : `Langkah ${k + 1} ▶`}</button>`}
+    </div>`;
+  }
+  function exStep() {
+    const E = LJ.getDay(exv.n).example;
+    exv.step++;
+    sfx('tap');
+    if (exv.step >= E.steps.length && !S.lanjut.ex[exv.n]) { S.lanjut.ex[exv.n] = dayKey(); addXP(5); sfx('win'); }
+    render();
+    setTimeout(() => [...document.querySelectorAll('.ex-step, .ex-done')].pop()?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  }
+
+  function startLanjut(n, s, kind) {
+    const D = LJ.getDay(n), Ss = LJ.getSession(n, s), qs = (kind === 'bar' ? Ss.bar : Ss.test).map((q) => ({ ...q }));
+    lesson = {
+      lanjut: { n, s, kind }, sec: { color: D.color, dark: D.dark },
+      si: 0, ui: null, title: `Hari ${n} · ${kind === 'bar' ? 'Model Batang' : 'Soal Cerita'} · ${LJ.SESS[s].id}`, icon: kind === 'bar' ? '📊' : '📖', level: null,
+      qs, total: qs.length, idx: 0, solved: 0,
+      hearts: HEARTS, mistakes: 0, firstTry: 0, combo: 0, maxCombo: 0, start: Date.now(),
+      state: 'ask', sel: null, input: '', anim: '', praise: '',
+    };
+    exv = null;
+    render();
+    scrollTo(0, 0);
+  }
+  function finishLanjut(L) {
+    const { n, s, kind } = L.lanjut, k = SK(n, s), store = S.lanjut[kind];
+    const secs = Math.round((Date.now() - L.start) / 1000), acc = Math.round((L.firstTry / L.total) * 100), perfect = L.mistakes === 0;
+    const wrongTypes = [...new Set(L.qs.filter((q) => q._retry).map((q) => q.type))];
+    store[k] = { acc: Math.max(acc, store[k]?.acc || 0), last: acc, date: dayKey(), wrong: wrongTypes };
+    const xp = (kind === 'test' ? 20 : 10) + (perfect ? 5 : 0), gems = (kind === 'test' ? 10 : 5) + (perfect ? 5 : 0);
+    S.lessonsDone++;
+    if (perfect) S.perfect++;
+    S.bestCombo = Math.max(S.bestCombo, L.maxCombo);
+    S.gems += gems;
+    addXP(xp);
+    checkBadges();
+    const tips = wrongTypes.map((t) => `<li><b>${LJ.TYPES[t].icon} ${LJ.TYPES[t].id}</b>: ${LJ.TYPES[t].rule[0]}</li>`).join('');
+    const wrongList = wrongTypes.length
+      ? `<div class="card" style="max-width:480px;text-align:left"><h3>Perlu dilatih lagi · Needs more practice</h3><ul class="small" style="margin:0;padding-left:18px">${tips}</ul>
+        <p class="muted small" style="margin:8px 0 0">Tip: buka lagi "Contoh soal + langkah" untuk tipe ini.</p></div>` : '';
+    result = { success: true, lanjut: n, xp, gems, acc, secs, perfect, levelUp: null, isExam: false, title: L.title, wrongList,
+      heading: kind === 'test' ? (perfect ? 'Tes Sempurna! 💯' : 'Tes Soal Cerita Selesai! 📖') : 'Model Batang Selesai! 📊' };
+    lesson = null;
+    render();
+    sfx('win');
+    confetti();
+  }
+
+  /* ---------------- Statistik per keterampilan (untuk laporan) ---------------- */
+  function recStat(L, q, ok) {
+    const tag = q.tag || (L.ready ? 'R:fondasi' : L.holiday ? `H:w${Math.ceil(L.holiday / 5)}` : null);
+    if (!tag) return;
+    const st = S.stats[tag] || { n: 0, ok: 0 };
+    st.n++;
+    if (ok) st.ok++;
+    st.d = dayKey();
+    S.stats[tag] = st;
+    if (!ok) {
+      const txt = String(q.q).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      S.wrongs.unshift({ tag, t: txt.length > 150 ? `${txt.slice(0, 148)}…` : txt, a: String(q.answer), d: dayKey() });
+      if (S.wrongs.length > 30) S.wrongs.length = 30;
+    }
+  }
+
+  /* ---------------- Laporan & saran untuk orang tua ---------------- */
+  const pctOf = (st) => (st && st.n ? Math.round((st.ok / st.n) * 100) : null);
+  const lvlOf = (p) => (p === null || p === undefined ? 'none' : p >= 85 ? 'good' : p >= 70 ? 'mid' : 'low');
+  const UNIT_OF = {};
+  SECTIONS.forEach((sec, si) => sec.units.forEach((u) => { UNIT_OF[u.id] = { u, si, sec }; }));
+  const secIdx = (id) => SECTIONS.findIndex((s) => s.id === id);
+  const H_WEEK = { 1: ['Tambah & kurang', 'aritmatika', 1], 2: ['Soal dua langkah & hitung cerdas', 'aritmatika', 5], 3: ['Perkalian & pembagian (soal cerita)', 'fondasi', 3] };
+  const tagName = (tag) => {
+    const [k, v] = tag.split(':');
+    if (k === 'U') return UNIT_OF[v] ? `${UNIT_OF[v].u.icon} ${UNIT_OF[v].u.title}` : v;
+    if (k === 'L') return `${LJ.TYPES[v].icon} ${LJ.TYPES[v].id}`;
+    if (k === 'H') return `🏖️ Liburan minggu ${v.slice(1)}: ${H_WEEK[v.slice(1)][0]}`;
+    return '📝 Tes Kesiapan Fondasi';
+  };
+  const typeDay = (t) => LJ.ORDER.indexOf(t) + 1;
+
+  function analyze() {
+    const recs = [], good = [];
+    const add = (pri, title, why, todo, go) => recs.push({ pri, title, why, todo, go });
+    // 1. Tabel perkalian
+    const tStats = TBL.map((t) => {
+      const st = TBL.map((b) => factStatus(t, b));
+      const c = (x) => st.filter((y) => y === x).length;
+      return { t, green: c('green'), yellow: c('yellow'), red: c('red'), nw: c('new') };
+    });
+    const slowCount = {};
+    const normF = (f) => { const m = String(f).match(/(\d+)\s*×\s*(\d+)/); return m ? `${Math.min(+m[1], +m[2])} × ${Math.max(+m[1], +m[2])}` : f; };
+    Object.values(S.holiday.drill || {}).forEach((d) => [...new Set((d.slow || []).map(normF))].forEach((f) => { slowCount[f] = (slowCount[f] || 0) + 1; }));
+    const slowTop = Object.entries(slowCount).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const redFacts = ALL_PAIRS.filter(([a, b]) => factStatus(a, b) === 'red').map(([a, b]) => `${a} × ${b}`);
+    const weakT = tStats.filter((x) => x.nw < 9 && (x.red > 0 || x.green < 6)).sort((a, b) => (b.red * 2 + b.yellow) - (a.red * 2 + a.yellow)).slice(0, 3);
+    if (weakT.length) {
+      const t = weakT[0].t;
+      add(weakT.some((x) => x.red > 1) ? 1 : 2, `Kecepatan tabel perkalian ${weakT.map((x) => x.t).join(', ')}`,
+        weakT.map((x) => `Tabel ${x.t}: ${x.green} cepat, ${x.yellow} masih lambat, ${x.red} salah terakhir`).join(' · ') + (redFacts.length ? `. Fakta yang terakhir salah: ${redFacts.slice(0, 8).join(', ')}.` : '.'),
+        'Setiap hari 5 menit: 1× Sprint 60 detik pada tabel ini + ucapkan fakta yang lambat keras-keras 3 kali. Target: semua kotak hijau di Peta Tabel.',
+        [{ act: 'rtable', id: t, label: `⚡ Sprint tabel ${t}` }, { act: 'nav', id: 'blitz', label: '🗺️ Peta Tabel (tab Kilat)' },
+          { href: `kilat.html?set=${[6, 7, 8, 9].includes(t) ? 'B' : 'A'}&v=1`, label: `🖨️ Lembar Kilat ${[6, 7, 8, 9].includes(t) ? 'B (tabel 6–9)' : 'A (tabel 2, 3, 4, 5, 10)'}` }]);
+    } else if (tStats.some((x) => x.nw < 9)) good.push('Kecepatan tabel perkalian');
+    // 2. Program Liburan 15 hari
+    for (const w of [1, 2, 3]) {
+      const days = [1, 2, 3, 4, 5].map((d) => (w - 1) * 5 + d), rows = days.filter((n) => S.holiday.puzzle[n]);
+      if (!rows.length) continue;
+      const avg = Math.round(rows.reduce((s, n) => s + S.holiday.puzzle[n].acc, 0) / rows.length);
+      const low = rows.filter((n) => S.holiday.puzzle[n].acc < 70).sort((a, b) => S.holiday.puzzle[a].acc - S.holiday.puzzle[b].acc);
+      const slowDays = days.filter((n) => S.holiday.drill[n] && S.holiday.drill[n].bestAvg > H.getDay(n).target);
+      if (avg < 80 || low.length) {
+        const n = low[0] || rows.sort((a, b) => S.holiday.puzzle[a].acc - S.holiday.puzzle[b].acc)[0];
+        add(avg < 70 ? 1 : 2, `Liburan minggu ${w}: ${H_WEEK[w][0]}`,
+          `Rata-rata akurasi teka-teki ${avg}%.${low.length ? ` Hari di bawah 70%: ${low.map((d) => `Hari ${d} (${S.holiday.puzzle[d].acc}%)`).join(', ')}.` : ''}`,
+          'Ulangi teka-teki hari terlemah di aplikasi (soalnya sama dengan lembar kerja). Kalau salah, minta dia membaca "Cara mengerjakan" lalu menjelaskan kembali dengan kata-katanya sendiri.',
+          [{ act: 'goHday', i: n, label: `🧩 Buka Liburan Hari ${n}` }, { href: `worksheet.html?day=${n}`, label: `🖨️ Lembar Hari ${n} (PDF Liburan hal. ${2 * n - 1}–${2 * n})` },
+            { act: 'lday', i: H_WEEK[w][2], label: `📊 Lanjutan Hari ${H_WEEK[w][2]}: ${LJ.TYPES[LJ.ORDER[H_WEEK[w][2] - 1]].id}` },
+            { act: 'goSec', i: secIdx(H_WEEK[w][1]), label: `📚 Belajar → ${SECTIONS[secIdx(H_WEEK[w][1])].title}` }]);
+      } else good.push(`Liburan minggu ${w}: ${H_WEEK[w][0]} (${avg}%)`);
+      if (slowDays.length >= 2) add(3, `Kali Kilat minggu ${w} masih di atas target waktu`, `Hari ${slowDays.join(', ')}: rata-rata detik per soal masih di atas target.`,
+        'Ulangi Kali Kilat hari tersebut sampai di bawah target. Jangan dipaksa — cukup 1–2 kali sehari.',
+        [{ act: 'goHday', i: slowDays[0], label: `⚡ Buka Liburan Hari ${slowDays[0]}` }]);
+    }
+    // 3. Topik Belajar (dicatat mulai versi ini)
+    for (const [tag, st] of Object.entries(S.stats)) {
+      if (!tag.startsWith('U:') || st.n < 6 || !UNIT_OF[tag.slice(2)]) continue;
+      const p = pctOf(st), U = UNIT_OF[tag.slice(2)];
+      if (p < 70) add(2, `Topik ${U.u.icon} ${U.u.title} (${U.sec.title})`, `Akurasi jawaban pertama ${p}% dari ${st.n} soal.`,
+        'Ulangi topik ini di jalur Belajar. Setelah setiap soal yang salah, baca langkah-langkahnya bersama.',
+        [{ act: 'goSec', i: U.si, label: `📚 Belajar → ${U.sec.title} → ${U.u.title}` }].concat(U.sec.id === 'fondasi' ? [{ href: 'fondasi.html?day=all', label: '🖨️ Lembar kerja Fondasi' }] : []));
+      else if (p >= 85) good.push(`${U.u.icon} ${U.u.title} (${p}%)`);
+    }
+    // 4. Fondasi
+    if (S.ready && S.ready.score < 6) add(2, 'Dasar sebelum FPB & KPK', `Tes kesiapan ${S.ready.score}/6. Belum kuat: ${S.ready.missed.join(', ')}.`,
+      'Ikuti jadwal Fondasi 14 hari dari atas, 15–20 menit sehari.',
+      [{ act: 'goSec', i: secIdx('fondasi'), label: '🧱 Belajar → Fondasi FPB & KPK' }, { href: 'fondasi.html?day=0', label: '🖨️ Tes kesiapan (kertas)' }]);
+    // 5. Liburan Lanjutan per tipe
+    for (const t of LJ.ORDER) {
+      const st = S.stats[`L:${t}`], p = pctOf(st), d = typeDay(t), T = LJ.TYPES[t];
+      if (!st || st.n < 4) continue;
+      if (p < 75) add(p < 60 ? 1 : 2, `Soal cerita: ${T.icon} ${T.id}`, `Akurasi jawaban pertama ${p}% dari ${st.n} soal.`,
+        `Baca lagi contoh Hari ${d} bersama, lalu minta dia menggambar model batangnya di kertas sebelum menghitung. Aturan: ${T.rule[0]}`,
+        [{ act: 'lday', i: d, label: `👀 Hari ${d}: contoh + latihan` }, { href: `lanjutan.html?day=${d}`, label: `🖨️ Lembar Hari ${d} (PDF Lanjutan hal. ${ljPages(d)})` }]);
+      else if (p >= 85) good.push(`${T.icon} ${T.id} (${p}%)`);
+    }
+    // 6. Belum dikerjakan
+    const notStarted = LJ.ORDER.map((t, i) => i + 1).filter((n) => !S.lanjut.test[SK(n, 'pagi')]);
+    recs.sort((a, b) => a.pri - b.pri);
+    return { recs, good, tStats, slowTop, redFacts, notStarted };
+  }
+
+  function viewReport() {
+    const A = analyze(), today = dayKey();
+    const allSt = Object.values(S.stats), totN = allSt.reduce((s, x) => s + x.n, 0), totOk = allSt.reduce((s, x) => s + x.ok, 0);
+    const daysActive = Object.keys(S.history).length, lastDay = Object.keys(S.history).sort().pop();
+    const cell = (p, txt) => `<td class="rp-${lvlOf(p)}">${txt ?? (p === null || p === undefined ? '–' : `${p}%`)}</td>`;
+    const PRI = { 1: ['🔴', 'Utama'], 2: ['🟠', 'Penting'], 3: ['🟡', 'Tambahan'] };
+    const goBtn = (g) => (g.href ? `<a class="btn white sm" href="${g.href}" target="_blank" rel="noopener">${g.label}</a>`
+      : `<button class="btn ${g.act === 'rtable' ? 'yellow' : 'blue'} sm" data-act="${g.act}" ${g.i !== undefined ? `data-i="${g.i}"` : ''} ${g.id !== undefined ? `data-id="${g.id}"` : ''}>${g.label}</button>`);
+    const recs = A.recs.length ? A.recs.map((r, i) => `<div class="rp-rec p${r.pri}"><div class="rp-rh"><span class="rp-no">${i + 1}</span><b>${r.title}</b><span class="rp-pri">${PRI[r.pri][0]} ${PRI[r.pri][1]}</span></div>
+        <p class="small" style="margin:6px 0">📊 ${r.why}</p><p class="small" style="margin:0 0 8px">✅ <b>Yang perlu dilakukan:</b> ${r.todo}</p>
+        <div class="rp-go"><span class="muted small">👉 Buka:</span>${r.go.map(goBtn).join('')}</div></div>`).join('')
+      : `<p class="muted">Belum ada area yang lemah dari data yang tersedia. ${totN < 30 ? 'Data masih sedikit — laporan akan lebih tepat setelah beberapa sesi lagi.' : 'Pertahankan! 🌟'}</p>`;
+    const hRows = Array.from({ length: H.DAYS }, (_, i) => {
+      const n = i + 1, pz = S.holiday.puzzle[n], dr = S.holiday.drill[n], D = H.getDay(n), spv = S.holiday.sprint[n];
+      if (!pz && !dr) return '';
+      const sp2 = dr ? (dr.bestAvg <= D.target ? 90 : dr.bestAvg <= D.target + 1.5 ? 75 : 50) : null;
+      return `<tr><td><button class="linkbtn" data-act="goHday" data-i="${n}">Hari ${n}</button></td><td>${H_WEEK[D.week][0]}</td>${cell(pz?.acc)}${cell(sp2, dr ? `${dr.bestAvg.toFixed(1)} dtk <span class="muted">/ ${D.target}</span>` : '–')}<td>${spv || '–'}</td><td class="muted small">hal. ${2 * n - 1}–${2 * n}</td></tr>`;
+    }).join('');
+    const lRows = Array.from({ length: LJ.DAYS }, (_, i) => {
+      const n = i + 1, D = LJ.getDay(n), g = (k, s) => S.lanjut[k][SK(n, s)]?.acc;
+      if (!S.lanjut.ex[n] && g('bar', 'pagi') === undefined && g('test', 'pagi') === undefined) return '';
+      return `<tr><td><button class="linkbtn" data-act="lday" data-i="${n}">Hari ${n}</button></td><td>${D.T.icon} ${D.T.id}</td>${cell(g('bar', 'pagi'))}${cell(g('test', 'pagi'))}${cell(g('bar', 'sore'))}${cell(g('test', 'sore'))}<td class="muted small">hal. ${ljPages(n)}</td></tr>`;
+    }).join('');
+    const tRows = A.tStats.map((x) => `<div class="rp-tb"><b>${x.t}</b><div class="rp-tbar"><span class="g" style="flex:${x.green}"></span><span class="y" style="flex:${x.yellow}"></span><span class="r" style="flex:${x.red}"></span><span class="n" style="flex:${x.nw}"></span></div>
+      <span class="small muted">${x.green}/9 cepat</span><button class="btn yellow sm" data-act="rtable" data-id="${x.t}">Sprint</button></div>`).join('');
+    const topics = Object.entries(S.stats).filter(([t, st]) => st.n >= 3).sort((a, b) => pctOf(a[1]) - pctOf(b[1]))
+      .map(([t, st]) => `<tr><td>${tagName(t)}</td><td>${st.n}</td>${cell(pctOf(st))}</tr>`).join('');
+    const units = SECTIONS.map((sec) => {
+      const list = sec.units.filter((u) => done(u)).map((u) => `${u.icon} ${u.title} ${'👑'.repeat(crownsOf(u)) || '·'}`);
+      return `<tr><td>${sec.icon} ${sec.title}</td><td>${list.length}/${sec.units.length}</td><td class="small">${list.join(', ') || '<span class="muted">belum dimulai</span>'}</td></tr>`;
+    }).join('');
+    const wrongs = S.wrongs.slice(0, 10).map((w) => `<li><span class="muted small">${w.d} · ${tagName(w.tag)}</span><br>${esc(w.t)} <b>→ ${esc(w.a)}</b></li>`).join('');
+    return `<div class="report">
+      <div class="rp-head"><div><div class="k">📋 Laporan untuk Orang Tua · Parent report</div><h2>${esc(S.name)}</h2><div class="muted small">Dibuat ${today}${lastDay ? ` · terakhir belajar ${lastDay}` : ''}</div></div>
+        <div class="rp-actions"><button class="btn blue sm" data-act="rcopy">📋 Salin teks laporan</button><button class="btn white sm" onclick="window.print()">🖨️ Cetak</button></div></div>
+      <div class="stat-grid">
+        <div class="stat-box"><span class="e">📅</span><div><b>${daysActive} hari</b><span>Hari belajar (runtunan terbaik ${S.bestStreak})</span></div></div>
+        <div class="stat-box"><span class="e">✅</span><div><b>${totN ? `${Math.round((totOk / totN) * 100)}%` : '–'}</b><span>Benar pada percobaan pertama (${totN} soal tercatat)</span></div></div>
+        <div class="stat-box"><span class="e">🧠</span><div><b>${masteredCount()}/${ALL_PAIRS.length}</b><span>Fakta perkalian sudah cepat</span></div></div>
+        <div class="stat-box"><span class="e">🏃</span><div><b>${S.speed.bestSprint || 0}</b><span>Rekor Sprint 60 detik</span></div></div>
+      </div>
+      <h2 class="section-h">🎯 Prioritas latihan · Where to improve</h2>${recs}
+      ${A.good.length ? `<h2 class="section-h">🌟 Sudah kuat · Strengths</h2><div class="chips rp-good">${A.good.map((g) => `<span>${g}</span>`).join('')}</div>` : ''}
+      ${A.notStarted.length && A.notStarted.length < 10 ? `<p class="small">⏳ Liburan Lanjutan yang belum dikerjakan: Hari ${A.notStarted.join(', ')}.</p>` : ''}
+      <h2 class="section-h">📊 Liburan Lanjutan (10 hari)</h2>
+      ${lRows ? `<div class="card rp-tbl"><table><tr><th>Hari</th><th>Tipe soal</th><th>🌅 Model</th><th>🌅 Cerita</th><th>🌇 Model</th><th>🌇 Cerita</th><th>PDF</th></tr>${lRows}</table></div>` : '<p class="muted">Belum dimulai.</p>'}
+      <h2 class="section-h">🏖️ Program Liburan 15 hari</h2>
+      ${hRows ? `<div class="card rp-tbl"><table><tr><th>Hari</th><th>Topik</th><th>Teka-teki</th><th>Kali Kilat (target)</th><th>Sprint</th><th>PDF</th></tr>${hRows}</table>
+        <p class="muted small" style="margin:8px 0 0">Akurasi = benar pada percobaan pertama (nilai terbaik). Kali Kilat = detik per soal (terbaik) dibanding target. PDF = halaman di ${'Lembar-Kerja-Liburan-15-Hari.pdf'}.</p></div>` : '<p class="muted">Belum ada data.</p>'}
+      <h2 class="section-h">✖️ Tabel perkalian</h2>
+      <div class="card">${tRows}<div class="sp-legend" style="margin-top:8px"><span class="fg-green">cepat</span><span class="fg-yellow">lambat</span><span class="fg-red">terakhir salah</span><span class="fg-new">belum dicoba</span></div>
+        ${A.slowTop.length ? `<p class="small" style="margin:12px 0 4px"><b>Paling sering lambat di Kali Kilat liburan:</b></p><div class="chips">${A.slowTop.map(([f, c]) => `<span>${f}${c > 1 ? ` ×${c}` : ''}</span>`).join('')}</div>` : ''}</div>
+      ${topics ? `<h2 class="section-h">📚 Akurasi per topik</h2><div class="card rp-tbl"><table><tr><th>Topik</th><th>Soal</th><th>Benar</th></tr>${topics}</table></div>` : ''}
+      <h2 class="section-h">🗺️ Jalur Belajar (olimpiade)</h2><div class="card rp-tbl"><table><tr><th>Bagian</th><th>Topik</th><th>Sudah dikerjakan</th></tr>${units}</table></div>
+      ${wrongs ? `<h2 class="section-h">❌ Soal terakhir yang salah</h2><div class="card"><ol class="rp-wrong">${wrongs}</ol></div>` : ''}
+      <p class="muted small" style="margin-top:16px">Catatan: akurasi per topik dan daftar soal yang salah mulai dicatat sejak versi 29 Des 2026. Data Program Liburan 15 hari (skor teka-teki, waktu Kali Kilat, sprint) dan peta perkalian sudah tercatat dari awal. Semua data hanya ada di perangkat ini.</p>
+    </div>`;
+  }
+
+  function reportText() {
+    const A = analyze(), allSt = Object.values(S.stats), totN = allSt.reduce((s, x) => s + x.n, 0), totOk = allSt.reduce((s, x) => s + x.ok, 0);
+    const L = [`LAPORAN JAGO HITUNG — ${S.name} (${dayKey()})`, `Hari belajar: ${Object.keys(S.history).length} · XP: ${S.xp} · Pelajaran: ${S.lessonsDone} · Runtunan terbaik: ${S.bestStreak}`,
+      `Benar percobaan pertama: ${totN ? Math.round((totOk / totN) * 100) : '-'}% dari ${totN} soal · Fakta perkalian cepat: ${masteredCount()}/${ALL_PAIRS.length} · Rekor sprint: ${S.speed.bestSprint || 0}`, '', 'PRIORITAS:'];
+    A.recs.forEach((r, i) => L.push(`${i + 1}. ${r.title} — ${r.why} → ${r.go.map((g) => g.label.replace(/^\S+\s/, '')).join(' | ')}`));
+    if (!A.recs.length) L.push('- (belum ada area lemah)');
+    if (A.good.length) L.push('', `SUDAH KUAT: ${A.good.join('; ')}`);
+    L.push('', 'LIBURAN 15 HARI (teka-teki % · Kali Kilat dtk/soal · sprint):');
+    for (let n = 1; n <= H.DAYS; n++) { const p = S.holiday.puzzle[n], d = S.holiday.drill[n]; if (p || d) L.push(`Hari ${n}: ${p ? `${p.acc}%` : '-'} · ${d ? d.bestAvg.toFixed(1) : '-'} · ${S.holiday.sprint[n] || '-'}`); }
+    L.push('', 'LIBURAN LANJUTAN (model pagi/cerita pagi/model sore/cerita sore):');
+    for (let n = 1; n <= LJ.DAYS; n++) { const g = (k, s) => S.lanjut[k][SK(n, s)]?.acc ?? '-'; if (S.lanjut.ex[n] || S.lanjut.bar[SK(n, 'pagi')]) L.push(`Hari ${n} ${LJ.getDay(n).T.id}: ${g('bar', 'pagi')}/${g('test', 'pagi')}/${g('bar', 'sore')}/${g('test', 'sore')}`); }
+    L.push('', `TABEL: ${A.tStats.map((x) => `${x.t}:${x.green}/9`).join(' ')}`);
+    if (A.redFacts.length) L.push(`Fakta terakhir salah: ${A.redFacts.join(', ')}`);
+    if (A.slowTop.length) L.push(`Sering lambat: ${A.slowTop.map(([f, c]) => `${f} (${c}x)`).join(', ')}`);
+    const topics = Object.entries(S.stats).filter(([, st]) => st.n >= 3).map(([t, st]) => `${tagName(t).replace(/^\S+\s/, '')} ${pctOf(st)}% (${st.n})`);
+    if (topics.length) L.push('', `AKURASI TOPIK: ${topics.join('; ')}`);
+    if (S.wrongs.length) { L.push('', 'SOAL TERAKHIR SALAH:'); S.wrongs.slice(0, 10).forEach((w) => L.push(`- ${w.t} → ${w.a}`)); }
+    return L.join('\n');
+  }
+  function copyReport(el) {
+    const txt = reportText();
+    const done = () => { el.textContent = '✅ Tersalin!'; toast('📋', 'Laporan tersalin — tempel di chat atau WhatsApp'); };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
+    else fallback();
+    function fallback() {
+      modal(`<h2>Salin laporan</h2><textarea style="width:100%;height:260px;font-size:12px">${esc(txt)}</textarea><button class="btn block" data-act="modal-close">Tutup</button>`);
+      setTimeout(() => document.querySelector('#modal textarea')?.select(), 50);
+    }
+  }
+
   /* ---------------- Toko ---------------- */
   function viewShop() {
     const items = HATS.map((h) => {
@@ -1101,6 +1425,7 @@
     }).join('');
     const badges = BADGES.map((b) => `<div class="badge ${S.badges[b.id] ? '' : 'off'}"><div class="e">${b.e}</div><div class="n">${b.n}</div><div class="d">${b.d}</div></div>`).join('');
     return shell(`<div class="profile-head">${mascot(110, 'happy', 'bounce')}<div><h2>${esc(S.name)}</h2><div class="muted">Calon juara olimpiade matematika 🏆</div></div></div>
+      <button class="btn blue block" data-act="nav" data-id="report" style="margin-bottom:16px">📋 Laporan & Saran untuk Orang Tua</button>
       <h2 class="section-h" style="margin-top:0">Statistik</h2>
       <div class="stat-grid">
         <div class="stat-box"><span class="e">🔥</span><div><b>${S.streak} hari</b><span>Runtunan (terbaik ${S.bestStreak})</span></div></div>
@@ -1137,7 +1462,9 @@
     else if (result) $app.innerHTML = renderResult();
     else if (sp) $app.innerHTML = viewSpeed();
     else if (drill) $app.innerHTML = viewDrill();
-    else if (view === 'liburan') $app.innerHTML = shell(holiDay ? viewHoliDay() : viewHoliday());
+    else if (exv) $app.innerHTML = shell(viewExample());
+    else if (view === 'liburan') $app.innerHTML = shell(lday ? viewLanjutDay() : holiDay ? viewHoliDay() : viewHoliday());
+    else if (view === 'report') $app.innerHTML = shell(viewReport());
     else if (view === 'blitz') $app.innerHTML = viewBlitz();
     else if (view === 'shop') $app.innerHTML = viewShop();
     else if (view === 'profile') $app.innerHTML = viewProfile();
@@ -1157,7 +1484,8 @@
         view = id; openPop = null;
         if (drill?.over) drill = null;
         if (sp?.over) sp = null;
-        if (id === 'liburan') holiDay = null;
+        if (id === 'liburan') { holiDay = null; lday = null; }
+        exv = null;
         if (id === 'blitz' && blitz?.over) blitz = null;
         render(); scrollTo(0, 0); break;
       case 'sec': S.sectionIdx = Number(i); openPop = null; save(); render(); scrollTo(0, 0); break;
@@ -1184,6 +1512,19 @@
       case 'buy': buy(id); break;
       case 'hday': holiDay = Number(i); sfx('tap'); render(); scrollTo(0, 0); break;
       case 'hback': holiDay = null; render(); scrollTo(0, 0); break;
+      case 'lday': lday = Number(i); holiDay = null; view = 'liburan'; sfx('tap'); render(); scrollTo(0, 0); break;
+      case 'lback': lday = null; render(); scrollTo(0, 0); break;
+      case 'lex': exv = { n: Number(i), step: 0 }; sfx('tap'); render(); scrollTo(0, 0); break;
+      case 'exnext': exStep(); break;
+      case 'exclose': exv = null; render(); scrollTo(0, 0); break;
+      case 'lbar': startLanjut(Number(i), id, 'bar'); break;
+      case 'ltest': startLanjut(Number(i), id, 'test'); break;
+      case 'lsprint': startSpeed({ mode: 'sprint', op: id === 'pagi' ? 'x' : 'm', table: 'mix', tables: TBL, from: 'lanjut', lkey: `${i}${id}` }); break;
+      case 'lhome': result = null; view = 'liburan'; render(); scrollTo(0, 0); break;
+      case 'goSec': S.sectionIdx = Number(i); view = 'learn'; lday = null; holiDay = null; save(); render(); scrollTo(0, 0); break;
+      case 'goHday': view = 'liburan'; holiDay = Number(i); lday = null; render(); scrollTo(0, 0); break;
+      case 'rtable': startSpeed({ mode: 'sprint', op: 'x', table: Number(id), from: 'kilat' }); break;
+      case 'rcopy': copyReport(el); break;
       case 'hpuzzle': startHolidayPuzzle(Number(i)); break;
       case 'hdrill': startDrill(Number(i)); break;
       case 'hmission': missionDone(Number(i)); break;
@@ -1192,8 +1533,8 @@
       case 'spkey': speedKey(id); break;
       case 'spquit': clearInterval(spTimer); speedDone(); break;
       case 'spdone': speedDone(); break;
-      case 'spagain': { const { mode, op, table, tables, from, hday } = sp; startSpeed({ mode, op, table, tables: table === 'mix' || from === 'holiday' ? tables : undefined, from, hday }); break; }
-      case 'spweak': { const { mode, op, from, hday } = sp; startSpeed({ mode, op, table: 'weak', from: from === 'holiday' ? 'kilat' : from, hday }); break; }
+      case 'spagain': { const { mode, op, table, tables, from, hday, lkey } = sp; startSpeed({ mode, op, table, tables: table === 'mix' || from === 'holiday' || from === 'lanjut' ? tables : undefined, from, hday, lkey }); break; }
+      case 'spweak': { const { mode, op, from, hday } = sp; startSpeed({ mode, op, table: 'weak', from: from === 'holiday' || from === 'lanjut' ? 'kilat' : from, hday }); break; }
       case 'sptable': spTable = /^\d+$/.test(id) ? Number(id) : id; sfx('tap'); render(); break;
       case 'spop': spOp = id; sfx('tap'); render(); break;
       case 'spgo': startSpeed({ mode: id, op: spOp, table: spTable, from: 'kilat' }); break;

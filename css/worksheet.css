@@ -126,3 +126,51 @@ h2 small { font-size: 11px; color: #777; font-weight: 700; }
 .kkgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
 .kkgrid span { font-size: 11.5px; font-weight: 900; padding: 1px 4px; background: #f7f7f7; border-radius: 4px; }
 .kkgrid small { font-size: 8px; color: #aaa; margin-right: 3px; }
+
+/* ---------- Liburan Lanjutan: model batang & soal cerita ---------- */
+.bm { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 150mm; margin: 0 auto; font-weight: 800; }
+.bm-row { display: grid; grid-template-columns: 18mm 1fr 18mm; align-items: center; gap: 2mm; }
+.bm-l { text-align: right; font-size: 11px; overflow: hidden; white-space: nowrap; }
+.bm-r { font-size: 11px; white-space: nowrap; }
+.bm-bar { display: flex; height: 8mm; border: 1.6px solid #4b4b4b; border-radius: 3px; overflow: hidden; }
+.bm-s { display: flex; align-items: center; justify-content: center; font-size: 11px; border-right: 1.6px solid #4b4b4b; overflow: hidden; white-space: nowrap; }
+.bm-s:last-child { border-right: 0; }
+.bm-s.c1 { background: #ddf4ff; } .bm-s.c2 { background: #fff1d6; } .bm-s.c3 { background: #e5f8d4; } .bm-s.c4 { background: #ffe0e0; }
+.bm-s.dash { background-image: repeating-linear-gradient(45deg, transparent 0 5px, rgba(0,0,0,.08) 5px 7px); }
+.bm-brace { position: relative; text-align: center; font-size: 11px; line-height: 1; padding-top: 9px; }
+.bm-brace::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6px; border: 1.6px solid #4b4b4b; border-top: 0; border-radius: 0 0 6px 6px; }
+.machine { display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 900; font-size: 13px; }
+.machine span { min-width: 12mm; padding: 3px 8px; border: 1.6px solid #4b4b4b; border-radius: 6px; text-align: center; min-height: 7mm; }
+.lj-rule { background: #f0fbff; border-left: 5px solid var(--c); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; margin: 6px 0; line-height: 1.4; }
+.lj-rule i { color: #777; }
+.lj4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.lj4 span { border: 2px solid var(--c); border-radius: 10px; text-align: center; font-weight: 900; font-size: 13px; padding: 4px; }
+.lj4 small { display: block; font-size: 10px; color: #777; font-weight: 700; }
+.lj-exq { border: 2.5px solid var(--c); border-radius: 12px; padding: 8px 12px; font-size: 15px; line-height: 1.5; margin: 6px 0 8px; }
+.lj-exq small { display: block; font-size: 10px; color: #777; font-weight: 900; letter-spacing: .5px; }
+.lj-exq .en { color: #777; font-style: italic; font-size: 12.5px; margin-top: 4px; }
+.lj-step { border: 1.5px solid #e5e5e5; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; font-size: 13px; line-height: 1.55; break-inside: avoid; }
+.lj-sh { font-weight: 900; display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.lj-sh span { background: var(--c); color: #fff; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; }
+.lj-viz { margin: 6px 0 2px; }
+.lj-foot { margin-top: 10px; font-size: 12px; color: #555; text-align: center; }
+.lj-facts .fact { font-size: 13px; }
+.ljqs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.ljq { border: 2px solid #e5e5e5; border-radius: 10px; padding: 6px 9px; font-size: 12.5px; line-height: 1.35; display: flex; flex-direction: column; gap: 4px; break-inside: avoid; min-height: 50mm; }
+.ljq.stretch { border-color: #84d8ff; }
+.ljq .bm-row { grid-template-columns: 12mm 1fr 12mm; gap: 1.5mm; }
+.ljq .bm-l, .ljq .bm-r, .ljq .bm-s { font-size: 10px; }
+.ljq .bm-bar { height: 7mm; }
+.lj-draw { border: 1.5px dashed #bbb; border-radius: 8px; min-height: 40mm; color: #bbb; font-size: 11px; padding: 4px 8px; }
+.lj-draw.sm { min-height: 18mm; }
+.ljt { border: 2px solid #e5e5e5; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 5px; break-inside: avoid; }
+.ljt .lj-draw { min-height: 30mm; }
+.ljt.many { font-size: 12.5px; line-height: 1.4; padding: 5px 9px; margin-bottom: 5px; gap: 3px; }
+.ljt.many .lj-draw { min-height: 17mm; }
+.key h4 { font-size: 12px; margin: 6px 0 4px; }
+/* Halaman tes: tinggi tetap, kotak soal berbagi ruang sehingga selalu muat 1 halaman */
+.sheet.lj-t { height: 297mm; display: flex; flex-direction: column; overflow: hidden; }
+.lj-t .ljt { flex: 1 1 0; min-height: 0; }
+.lj-t .ljt .lj-draw, .lj-t .ljt.many .lj-draw { flex: 1 1 0; min-height: 8mm; }
+.lj-t .foot { flex: none; margin-top: 4px; }
+@media print { .sheet.lj-t { height: 270mm; } }

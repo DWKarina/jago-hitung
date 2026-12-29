@@ -47,3 +47,19 @@ Progres tersimpan di browser perangkat (localStorage).
 - **Belajar:** kartu *Pemanasan Kali Kilat* 1 menit setiap hari (otomatis memilih fakta yang lambat).
 - **Liburan:** aktivitas ke-4 setiap hari, *Sprint 60 Detik* dengan tabel minggu itu. Kali Kilat harian juga mengisi peta.
 - **Lembar Kilat (cetak):** `kilat.html` — 100 soal per halaman A4, set A–E (A/B/C = minggu 1–3 liburan, D = pembagian, E = kali & bagi), 5 lembar per set, catatan kecepatan, dan kunci jawaban.
+
+## 📊 Liburan Lanjutan (10 hari × 2 sesi) — Singapore Math
+
+Tab **Liburan** → bagian atas. 29 Des – 12 Jan (Senin–Jumat), satu tipe soal per hari:
+Bagian & Keseluruhan · Perbandingan · Model Satuan · Bagi Rata & Sisa · Jumlah & Selisih ·
+Jumlah & Kelipatan · Sebelum & Sesudah · Uang Bertahap · Bekerja Mundur · Soal Umur (+ Ujian Akhir).
+
+- **Contoh soal + langkah** (Baca → Gambar → Hitung → Periksa) harus dibaca dulu sebelum tes cerita terbuka.
+- **Sesi Pagi** dan **Sesi Sore**: Sprint 60 detik, 6 soal model batang, 4 soal cerita panjang (sore: 2 ulangan dari hari sebelumnya; hari 10: 6 soal campuran).
+- Lembar kerja A4: `lanjutan.html?day=1..10|all` (5 halaman per hari: contoh, pagi 1/2, pagi 2/2, sore 1/2, sore 2/2) + kunci jawaban dengan langkah. Kode: `js/lanjutan.js`, `js/worksheet-lanjutan.js`.
+
+## 📋 Laporan untuk Orang Tua
+
+Profil → **Laporan & Saran** (atau tab Liburan). Membaca progres di perangkat ini dan memberi prioritas latihan
+dengan tombol langsung ke halaman aplikasi dan nomor halaman PDF. Mulai versi ini setiap jawaban pertama dicatat
+per topik (`S.stats`) beserta 30 soal terakhir yang salah (`S.wrongs`). Tombol "Salin teks laporan" untuk dikirim ke chat.
